@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">MusiMax</string>
+    <string name="add_favourite">Add to favourites</string>
+    <string name="remove_favourite">Remove from favourites</string>
+    <string name="shuffle_on">Turn shuffle on</string>
+    <string name="shuffle_off">Turn shuffle off</string>
+    <string name="shuffle_all">Shuffle everything</string>
+    <string name="playlists">Playlists</string>
+    <string name="albums">Albums</string>
+    <string name="artists">Artists</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="next">Next song</string>
+    <string name="previous">Previous song</string>
+    <string name="repeat">Repeat</string>
+    <string name="up_next">Up next</string>
+    <string name="widget_label">Player</string>
+    <string name="widget_description">What is playing, with controls. Make it taller to see and pick the next songs.</string>
+    <string name="widget_empty">Nothing playing</string>
+    <string name="widget_empty_hint">Tap play to shuffle everything</string>
+    <string name="preview_title">Harbour Lights</string>
+    <string name="preview_artist">The Paper Lanterns</string>
+</resources>

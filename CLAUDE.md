@@ -1,0 +1,41 @@
+# MusiMax: notes for working on this codebase
+
+Private music player for the owner's own files (Kotlin, Compose Multiplatform, Media3, FFmpeg). Android now; Windows and Linux are next. Sibling of the owner's AudiMax (audiobooks) and PodMax (podcasts) apps. **No tracking, ads, AI features or network access**: the manifest has no INTERNET permission, and libraries that add one must have it removed.
+
+## Layout
+- `shared/`: a multiplatform library with an Android and a `desktop` target. `./gradlew :shared:compileKotlinDesktop` has to keep working, so nothing in `commonMain` can use Android classes.
+  - `data/db/`: Room. `data/library/`: `Scanner` (folders to songs), `MusicTags`, `Cue`, `Lyrics`, `M3u`, `Library` (albums, artists, search; built in memory from the songs). `data/`: `MusicRepository`, `Backup`, `settings/`.
+  - `audio/`: `Probe` (which engine plays what), `SoundProcessor` (equalizer, bass, balance, mono, levelling, limiter; plain Kotlin), `ReplayGain`.
+  - `playback/`: `MusicPlayer` (what a platform's player must do), `QueueOrder`.
+  - `ui/`: every screen. `AppModel.kt` has navigation and `Platform`, the few things a platform must provide (pickers, back, system colours, widget).
+- `app/`: Android only.
+  - `playback/`: `PlaybackService` (MediaLibraryService: notification, headset, Android Auto), `QueuePlayer` (the queue on ExoPlayer), `AndroidMusicPlayer` (the screens' hold on the service), `SoundOutput`, `MediaItems`.
+  - `audio/` and `src/main/cpp/`: FFmpeg through JNI (`musimax.cpp`), the MP3 index, prebuilt FFmpeg static libraries per ABI.
+  - `files/`: folder access (SAF). `widget/`: the Glance widget.
+
+A desktop version needs its own `MusicPlayer`, `MusicFiles` (file access) and `Platform`; the rest is there.
+
+## Design decisions
+- **Two engines.** Android decodes the pairs in `Formats.nativePairs`; everything else goes to FFmpeg. A file that fails natively is switched to FFmpeg and that is remembered (`tracks.engine`).
+- **`FfmpegDataSource` presents a song as one WAV (RF64) stream**, so ExoPlayer seeks by byte position. Songs from a cue sheet always use it, and are cut to the sample so they join without a gap. The declared length can be an estimate; `MeasuringWavExtractor` corrects it once the end is read.
+- **VBR MP3s use our own frame index** (`IndexedMp3Extractor`): Media3's index seeking does nothing when the file has a Xing table, which is only good to 1/256 of the file.
+- **The queue is ExoPlayer's playlist plus its shuffle order.** Everything public in `QueuePlayer` counts in playing order.
+- **Volume levelling changes with the sound, not the display.** The next song is decoded before the current one ends, so `SongAwareRenderer` looks up the song of each buffer.
+- Songs are matched across rescans by path, then by fingerprint, so moved files keep their stats and playlists. Songs that vanish are only marked missing. What the listener adds (favourites, counts) is in `stats`, apart from what the scan writes.
+- The listener's files are never written to.
+- Settings are one JSON string (`AppSettings`); every field needs a default.
+- Since Android 15 only an app that is on screen or already playing in the foreground gets audio focus. The widget's taps and headset buttons are allowed; a test without a screen isn't.
+- Widget actions connect a MediaController briefly and keep it for a few seconds after starting playback, or Android stops the service before it reaches the foreground.
+- Before Android 12 a widget can't round corners, so covers are rounded in the bitmap and panels use shape drawables. Launchers' cells differ a lot in height: check a changed widget at every size, also one row high.
+
+## Toolchain pins
+AGP 8.13.2 / Gradle 8.14 / Kotlin 2.3.21 / KSP 2.3.10 / Compose Multiplatform 1.11.1 / Media3 1.10.1 / Room 2.8.5 / Glance 1.2.0 / NDK 28.2.13676358. Compose Multiplatform 1.12 and newer AndroidX lines need AGP 9 and compileSdk 37, so upgrade deliberately. `IndexedMp3Extractor` and `SongAwareRenderer` rely on Media3 internals; rerun the device tests after a Media3 upgrade.
+
+## Build and test
+- `./gradlew :shared:desktopTest`: library, scanner (on a real in-memory database), files, sound, colours.
+- `tools/device-test.sh [Class#method ...]`: `PlaybackTest` on a connected device: every song to its end, gapless joins, exact seeking, queue, levelling, sleep timer, Android Auto. It plays what is in the debug app's library, so first add the music from `tools/test-music/make_music.py`. `SONGS=part-of-a-path` limits it to some files, for trying other formats.
+- Room is at schema version 1, exported to `shared/schemas/`. Entity changes need a version bump **and a migration**.
+- FFmpeg: `tools/ffmpeg/build.sh` per ABI. Keep it LGPL: never enable GPL or nonfree parts.
+- Release signing: `keystore.properties` and a `.jks`, both gitignored.
+- The headless emulator crashes on this machine; use `emulator -avd <name> -qt-hide-window -no-audio -no-snapshot-save`.
+- `uiautomator dump` returns nothing while music plays, because the progress bar never rests. Pause first.
