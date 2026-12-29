@@ -19,6 +19,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,16 +32,31 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.donnydon.musimax.data.db.TrackEntity
 import com.donnydon.musimax.data.library.Lyrics
 import com.donnydon.musimax.playback.PlayerState
 import com.donnydon.musimax.playback.RepeatMode
 import com.donnydon.musimax.playback.SleepState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlin.math.abs
+
+/** The position for a progress bar and its time. Each step draws the window anew, so on a long song, where less can be seen, it takes larger ones. */
+@Composable
+fun rememberProgress(positionMs: Long, durationMs: Long): State<Long> {
+    val app = LocalApp.current
+    val step = if (durationMs > 120_000) 500 else 200
+    return remember(step) { app.player.positions().map { it - it % step }.distinctUntilChanged() }.collectAsState(positionMs)
+}
 
 /** The bar above the navigation: what is playing, and the way to the full player. */
 @Composable
@@ -46,7 +64,7 @@ fun MiniPlayer(state: PlayerState, modifier: Modifier = Modifier) {
     val app = LocalApp.current
     val track = state.track ?: return
     val settings by app.settings.state.collectAsState()
-    val position by remember { app.player.positions() }.collectAsState(state.positionMs)
+    val position by rememberProgress(state.positionMs, track.durationMs)
     CoverTheme(track.cover, settings) {
         Surface(
             modifier.fillMaxWidth().padding(horizontal = 8.dp).pointerInput(Unit) {
@@ -72,6 +90,151 @@ fun MiniPlayer(state: PlayerState, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/** The player along the bottom of a wide window, with everything at hand. */
+@Composable
+fun PlayerBar(state: PlayerState, modifier: Modifier = Modifier) {
+    val app = LocalApp.current
+    val track = state.track ?: return
+    val settings by app.settings.state.collectAsState()
+    CoverTheme(track.cover, settings) {
+        val colors = MaterialTheme.colorScheme
+        Surface(modifier.fillMaxWidth().padding(horizontal = 8.dp), shape = RoundedCornerShape(18.dp), color = colors.secondaryContainer) {
+            BoxWithConstraints {
+                val roomy = maxWidth >= 860.dp
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f, fill = false).clip(RoundedCornerShape(12.dp)).clickable { app.playerOpen = true }, verticalAlignment = Alignment.CenterVertically) {
+                            Cover(track.cover, Modifier.size(60.dp), 12.dp)
+                            Column(Modifier.padding(horizontal = 12.dp)) {
+                                Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                                Text(Format.artist(track), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        FavouriteButton(track, 22.dp)
+                    }
+                    Column(Modifier.weight(if (roomy) 1.3f else 1.6f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ShuffleButton(state)
+                            Tip("Previous") { IconButton({ app.player.previous() }) { Icon(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(28.dp)) } }
+                            FilledIconButton({ app.player.toggle() }, Modifier.size(44.dp)) { Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.size(26.dp)) }
+                            Tip("Next") { IconButton({ app.player.next() }) { Icon(Icons.Rounded.SkipNext, "Next", Modifier.size(28.dp)) } }
+                            RepeatButton(state)
+                        }
+                        SeekBar(state, track) { shown, slider ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(Format.clock(shown), Modifier.widthIn(min = 40.dp), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End)
+                                Box(Modifier.weight(1f).padding(horizontal = 8.dp)) { slider() }
+                                Text(Format.clock(track.durationMs), Modifier.widthIn(min = 40.dp), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                    Row(Modifier.weight(1f), Arrangement.End, Alignment.CenterVertically) {
+                        ToggleIcon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", false) { app.sheet = Sheet.Queue }
+                        app.platform.desktop?.let { desktop ->
+                            Volume(Modifier.width(if (roomy) 110.dp else 72.dp))
+                            ToggleIcon(Icons.Rounded.PictureInPictureAlt, "Mini player", false, desktop::showMini)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A thin slider that takes no more height than it needs. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThinSlider(value: Float, label: String, onChange: (Float) -> Unit, modifier: Modifier = Modifier, range: ClosedFloatingPointRange<Float> = 0f..1f, onDone: (() -> Unit)? = null) {
+    val colors = MaterialTheme.colorScheme
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        Slider(
+            value.coerceIn(range), onChange, modifier.height(20.dp).semantics { contentDescription = label }, valueRange = range, onValueChangeFinished = onDone,
+            thumb = { Box(Modifier.size(14.dp).background(colors.primary, CircleShape)) },
+            track = {
+                val part = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+                Box(Modifier.fillMaxWidth().height(4.dp).background(colors.onSecondaryContainer.copy(alpha = 0.18f), CircleShape)) {
+                    Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(colors.primary, CircleShape))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun Volume(modifier: Modifier) {
+    val app = LocalApp.current
+    val settings by app.settings.state.collectAsState()
+    var volume by remember(settings.volume) { mutableFloatStateOf(settings.volume) }
+    var before by remember { mutableFloatStateOf(0.5f) }
+    LaunchedEffect(volume) {
+        // Often enough to hear while dragging, without a write for every pixel.
+        delay(40)
+        if (volume != settings.volume) app.change { it.copy(volume = volume) }
+    }
+    ToggleIcon(if (volume == 0f) Icons.AutoMirrored.Rounded.VolumeOff else if (volume < 0.5f) Icons.AutoMirrored.Rounded.VolumeDown else Icons.AutoMirrored.Rounded.VolumeUp, if (volume == 0f) "Sound on" else "Mute", false) {
+        if (volume > 0f) before = volume
+        volume = if (volume > 0f) 0f else before
+    }
+    ThinSlider(volume, "Volume", { volume = it }, modifier)
+}
+
+/** Where the song is, and a slider to go elsewhere. [content] arranges the time and the slider. */
+@Composable
+private fun SeekBar(state: PlayerState, track: TrackEntity, content: @Composable (shownMs: Long, slider: @Composable () -> Unit) -> Unit) {
+    val app = LocalApp.current
+    val seek = rememberSeek(state, track)
+    content(seek.shown.toLong()) {
+        ThinSlider(seek.shown, "Position", { seek.to = it }, range = 0f..track.durationMs.coerceAtLeast(1).toFloat()) { seek.to?.let { app.player.seekTo(it.toLong()) } }
+    }
+}
+
+/** The position to show: the player's, or while seeking the one asked for. */
+private class Seek {
+    var to by mutableStateOf<Float?>(null)
+    var position by mutableFloatStateOf(0f)
+    val shown get() = to ?: position
+}
+
+@Composable
+private fun rememberSeek(state: PlayerState, track: TrackEntity): Seek {
+    val app = LocalApp.current
+    val position by rememberProgress(state.positionMs, track.durationMs)
+    val seek = remember(track.id) { Seek() }
+    seek.position = position.toFloat()
+    // After letting go, the old position must not flash up before the player has moved.
+    LaunchedEffect(position) { seek.to?.let { s -> if (abs(s - position) < 1_500) seek.to = null } }
+    return seek
+}
+
+@Composable
+private fun FavouriteButton(track: TrackEntity, size: Dp) {
+    val app = LocalApp.current
+    val stats by app.music.stats.collectAsState()
+    val on = (stats[track.id]?.favouriteAt ?: 0) > 0
+    val label = if (on) "Remove from favourites" else "Add to favourites"
+    Tip(label) {
+        IconButton({ app.music.toggleFavourite(track.id) }) {
+            Icon(if (on) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, label, Modifier.size(size), tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ShuffleButton(state: PlayerState) {
+    val app = LocalApp.current
+    ToggleIcon(Icons.Rounded.Shuffle, if (state.shuffle) "Turn shuffle off" else "Turn shuffle on", state.shuffle) { app.player.setShuffle(!state.shuffle) }
+}
+
+@Composable
+private fun RepeatButton(state: PlayerState) {
+    val app = LocalApp.current
+    ToggleIcon(
+        if (state.repeat == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+        when (state.repeat) { RepeatMode.OFF -> "Repeat the queue"; RepeatMode.ALL -> "Repeat this song"; RepeatMode.ONE -> "Turn repeat off" },
+        state.repeat != RepeatMode.OFF,
+    ) { app.player.setRepeat(state.repeat.next()) }
 }
 
 @Composable
@@ -191,9 +354,7 @@ private fun Controls(state: PlayerState, lyricsShown: Boolean, onLyrics: () -> U
     val app = LocalApp.current
     val track = state.track ?: return
     val colors = MaterialTheme.colorScheme
-    val stats by app.music.stats.collectAsState()
     val library by app.music.library.collectAsState()
-    val favourite = (stats[track.id]?.favouriteAt ?: 0) > 0
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(track.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -202,19 +363,14 @@ private fun Controls(state: PlayerState, lyricsShown: Boolean, onLyrics: () -> U
                 style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton({ app.music.toggleFavourite(track.id) }) {
-            Icon(if (favourite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (favourite) "Remove from favourites" else "Add to favourites", Modifier.size(28.dp), tint = if (favourite) colors.primary else colors.onSurfaceVariant)
-        }
+        FavouriteButton(track, 28.dp)
     }
 
-    val position by remember { app.player.positions() }.collectAsState(state.positionMs)
-    var seeking by remember(track.id) { mutableStateOf<Float?>(null) }
-    // After letting go, the old position must not flash up before the player has moved.
-    LaunchedEffect(position) { seeking?.let { s -> if (abs(s - position) < 1_500) seeking = null } }
-    val shown = seeking ?: position.toFloat()
+    val seek = rememberSeek(state, track)
+    val shown = seek.shown
     Slider(
-        shown.coerceIn(0f, track.durationMs.toFloat()), { seeking = it }, Modifier.padding(top = 8.dp),
-        valueRange = 0f..track.durationMs.coerceAtLeast(1).toFloat(), onValueChangeFinished = { seeking?.let { app.player.seekTo(it.toLong()) } },
+        shown.coerceIn(0f, track.durationMs.toFloat()), { seek.to = it }, Modifier.padding(top = 8.dp),
+        valueRange = 0f..track.durationMs.coerceAtLeast(1).toFloat(), onValueChangeFinished = { seek.to?.let { app.player.seekTo(it.toLong()) } },
     )
     Row {
         Text(Format.clock(shown.toLong()), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
@@ -223,18 +379,14 @@ private fun Controls(state: PlayerState, lyricsShown: Boolean, onLyrics: () -> U
     }
 
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        ToggleIcon(Icons.Rounded.Shuffle, if (state.shuffle) "Turn shuffle off" else "Turn shuffle on", state.shuffle) { app.player.setShuffle(!state.shuffle) }
+        ShuffleButton(state)
         IconButton({ app.player.previous() }, Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(40.dp)) }
         val corner by animateFloatAsState(if (state.isPlaying) 26f else 38f)
         FilledIconButton({ app.player.toggle() }, Modifier.size(76.dp), shape = RoundedCornerShape(corner.dp)) {
             Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.size(40.dp))
         }
         IconButton({ app.player.next() }, Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipNext, "Next", Modifier.size(40.dp)) }
-        ToggleIcon(
-            if (state.repeat == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-            when (state.repeat) { RepeatMode.OFF -> "Repeat the queue"; RepeatMode.ALL -> "Repeat this song"; RepeatMode.ONE -> "Turn repeat off" },
-            state.repeat != RepeatMode.OFF,
-        ) { app.player.setRepeat(state.repeat.next()) }
+        RepeatButton(state)
     }
 
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -247,15 +399,18 @@ private fun Controls(state: PlayerState, lyricsShown: Boolean, onLyrics: () -> U
         ToggleIcon(Icons.Rounded.Equalizer, "Equalizer", sound.sound.equalizer) { app.open(Screen.Equalizer) }
         ToggleIcon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", false) { app.sheet = Sheet.Queue }
     }
+    if (app.platform.desktop != null) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) { Volume(Modifier.weight(1f).padding(end = 14.dp)) }
 }
 
 @Composable
 private fun ToggleIcon(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    IconButton(onClick) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(icon, label, tint = if (on) colors.primary else colors.onSurfaceVariant)
-            if (on) Box(Modifier.align(Alignment.BottomCenter).offset(y = 7.dp).size(4.dp).background(colors.primary, CircleShape))
+    Tip(label) {
+        IconButton(onClick) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, label, tint = if (on) colors.primary else colors.onSurfaceVariant)
+                if (on) Box(Modifier.align(Alignment.BottomCenter).offset(y = 7.dp).size(4.dp).background(colors.primary, CircleShape))
+            }
         }
     }
 }

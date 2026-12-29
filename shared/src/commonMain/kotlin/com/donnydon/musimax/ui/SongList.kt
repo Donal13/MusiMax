@@ -21,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.donnydon.musimax.data.db.TrackEntity
 
 @Composable
@@ -30,6 +32,8 @@ fun SongRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    /** For the other mouse button. */
+    onMenu: (() -> Unit)? = null,
     selected: Boolean = false,
     /** Shown in place of the cover, for albums. */
     number: String? = null,
@@ -39,6 +43,7 @@ fun SongRow(
     val colors = MaterialTheme.colorScheme
     Row(
         modifier.fillMaxWidth().background(if (selected) colors.secondaryContainer else colors.background.copy(alpha = 0f))
+            .then(if (onMenu != null) Modifier.onRightClick(onMenu) else Modifier)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -102,6 +107,7 @@ fun SongList(
     val playing by app.player.state.collectAsState()
     val current = playing.track?.id
     val selection = remember { Selection() }
+    val keys = LocalWindowInfo.current
     app.platform.OnBack(selection.active) { selection.ids.clear() }
 
     Box(modifier.fillMaxSize()) {
@@ -111,14 +117,16 @@ fun SongList(
                 if (numbered && t.discNo > 0 && tracks.last().discNo > 1 && (i == 0 || tracks[i - 1].discNo != t.discNo)) {
                     Text("Disc ${t.discNo}", Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 }
+                val extra = onRemove?.let { "Remove from this playlist" to { it(i) } }
                 SongRow(
                     t, playing = t.id == current, selected = t.id in selection.ids,
-                    onClick = { if (selection.active) selection.toggle(t.id) else app.player.play(tracks, i) },
+                    onMenu = { if (!selection.active) app.sheet = Sheet.Song(t, extra) },
+                    onClick = { if (selection.active || keys.keyboardModifiers.isCtrlPressed) selection.toggle(t.id) else app.player.play(tracks, i) },
                     onLongClick = { selection.toggle(t.id) },
                     number = if (numbered) (if (t.trackNo > 0) t.trackNo else i + 1).toString() else null,
                     subtitle = if (numbered) "${Format.artist(t)} · ${Format.clock(t.durationMs)}" else Format.artist(t) + if (t.album.isNotEmpty()) " · ${t.album}" else "",
                 ) {
-                    if (!selection.active) SongMenuButton(t, onRemove?.let { "Remove from this playlist" to { it(i) } })
+                    if (!selection.active) SongMenuButton(t, extra)
                 }
             }
         }

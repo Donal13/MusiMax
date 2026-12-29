@@ -2,6 +2,13 @@ package com.donnydon.musimax.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -66,7 +73,7 @@ fun HomeScreen(library: Library, padding: PaddingValues) {
         item {
             Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("MusiMax", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                IconButton({ app.open(Screen.Settings) }) { Icon(Icons.Rounded.Settings, "Settings") }
+                if (!LocalSettingsInRail.current) IconButton({ app.open(Screen.Settings) }) { Icon(Icons.Rounded.Settings, "Settings") }
             }
         }
         item {
@@ -114,8 +121,25 @@ private fun AlbumShelf(title: String, albums: List<Album>) {
     val row = rememberLazyListState()
     // New albums go in front, and should be seen there.
     LaunchedEffect(albums.first().key) { if (!row.isScrollInProgress) row.scrollToItem(0) }
-    LazyRow(state = row, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(albums, key = { it.key }) { a -> AlbumCard(a, Modifier.width(140.dp)) { app.open(Screen.Album(a.key)) } }
+    val mouse = remember { MutableInteractionSource() }
+    val hovered by mouse.collectIsHoveredAsState()
+    val scope = rememberCoroutineScope()
+    Box(Modifier.hoverable(mouse)) {
+        LazyRow(state = row, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(albums, key = { it.key }) { a -> AlbumCard(a, Modifier.width(140.dp)) { app.open(Screen.Album(a.key)) } }
+        }
+        // A finger pushes the row; a mouse needs something to click.
+        @Composable
+        fun arrow(back: Boolean, shown: Boolean) = AnimatedVisibility(
+            hovered && shown, Modifier.align(if (back) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 8.dp).padding(bottom = 40.dp), fadeIn(), fadeOut(),
+        ) {
+            FilledIconButton(
+                { scope.launch { row.animateScrollBy(row.layoutInfo.viewportSize.width * if (back) -0.8f else 0.8f) } },
+                colors = IconButtonDefaults.filledIconButtonColors(MaterialTheme.colorScheme.inverseSurface, MaterialTheme.colorScheme.inverseOnSurface),
+            ) { Icon(if (back) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight, if (back) "Back" else "Further") }
+        }
+        arrow(true, row.canScrollBackward)
+        arrow(false, row.canScrollForward)
     }
 }
 
@@ -484,7 +508,8 @@ fun PlaylistsScreen(library: Library, padding: PaddingValues) {
         }
         item { Heading("Yours") }
         if (lists.isEmpty()) item {
-            Text("Make a playlist with +, or hold a song anywhere to pick several and add them.", Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (app.platform.desktop != null) "Make a playlist with +, or pick several songs anywhere with Ctrl + click and add them."
+                else "Make a playlist with +, or hold a song anywhere to pick several and add them.", Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items(lists, key = { it.id }) { p ->
             Row2(p.name, Format.songs(p.tracks.size) + if (p.tracks.isNotEmpty()) " · ${Format.length(p.tracks.sumOf { it.durationMs })}" else "", { app.open(Screen.UserPlaylist(p.id)) }) {
@@ -600,7 +625,7 @@ fun SearchScreen(library: Library, padding: PaddingValues) {
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
         OutlinedTextField(
-            query, { query = it }, Modifier.fillMaxWidth().padding(16.dp).focusRequester(focus), singleLine = true, shape = RoundedCornerShape(28.dp),
+            query, { query = it }, Modifier.fillMaxWidth().padding(16.dp).focusRequester(focus).typing(), singleLine = true, shape = RoundedCornerShape(28.dp),
             placeholder = { Text("Songs, albums and artists") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Clear") } },
         )

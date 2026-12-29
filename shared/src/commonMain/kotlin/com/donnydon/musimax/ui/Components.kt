@@ -10,6 +10,9 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.gestures.ScrollableState
@@ -29,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -54,6 +59,27 @@ fun Cover(cover: String?, modifier: Modifier, corner: Dp = 8.dp, icon: ImageVect
             Icon(icon, null, Modifier.fillMaxSize(0.45f), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
         } else {
             AsyncImage(path, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+    }
+}
+
+/** On a computer, says what a button does when the mouse rests on it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Tip(text: String, content: @Composable () -> Unit) {
+    if (LocalApp.current.platform.desktop == null) return content()
+    TooltipBox(TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above), { PlainTooltip { Text(text) } }, rememberTooltipState(), content = content)
+}
+
+/** For the other mouse button. */
+fun Modifier.onRightClick(action: () -> Unit): Modifier = pointerInput(action) {
+    awaitPointerEventScope {
+        while (true) {
+            val e = awaitPointerEvent()
+            if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) {
+                e.changes.forEach { it.consume() }
+                action()
+            }
         }
     }
 }
@@ -123,7 +149,7 @@ fun NameDialog(title: String, initial: String, confirm: String, onDone: (String)
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(title) },
-        text = { OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true) },
+        text = { OutlinedTextField(name, { name = it }, Modifier.typing(), label = { Text("Name") }, singleLine = true) },
         confirmButton = {
             TextButton({ onClose(); onDone(name.trim()) }, enabled = name.isNotBlank()) { Text(confirm) }
         },
@@ -167,14 +193,17 @@ private fun BoxScope.FastScroller(list: Scrolled, bottom: Dp, label: (Int) -> St
     val scope = rememberCoroutineScope()
     val fraction by remember { derivedStateOf { list.first().toFloat() / (list.total() - list.shown()).coerceAtLeast(1) } }
     var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(list.state.isScrollInProgress, dragging) {
-        if (list.state.isScrollInProgress || dragging) visible = true else {
+    val mouse = remember { MutableInteractionSource() }
+    val hovered by mouse.collectIsHoveredAsState()
+    LaunchedEffect(list.state.isScrollInProgress, dragging, hovered) {
+        if (list.state.isScrollInProgress || dragging || hovered) visible = true else {
             delay(1_200)
             visible = false
         }
     }
     Box(
         Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(bottom = bottom).width(28.dp).onSizeChanged { height = it.height.coerceAtLeast(1) }
+            .hoverable(mouse)
             .pointerInput(Unit) {
                 fun go(y: Float) {
                     val last = (list.total() - 1).coerceAtLeast(0)

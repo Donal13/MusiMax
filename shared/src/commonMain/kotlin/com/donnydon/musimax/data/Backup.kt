@@ -34,7 +34,10 @@ private data class BackupFile(
     }
 }
 
-data class RestoreResult(val playlists: Int, val songs: Int, val notFound: Int)
+data class RestoreResult(val playlists: Int, val songs: Int, val notFound: Int) {
+    val summary: String
+        get() = "Restored ${if (playlists == 1) "1 playlist" else "$playlists playlists"}" + if (notFound > 0) ". Not in your library: ${if (notFound == 1) "1 song" else "$notFound songs"}" else ""
+}
 
 class Backup(private val db: MusicDatabase, private val settings: Settings) {
     suspend fun create(): String {
@@ -81,7 +84,8 @@ class Backup(private val db: MusicDatabase, private val settings: Settings) {
             val restored = p.songs.mapNotNull { here[it]?.id }
             db.playlists().setTracks(id, restored + current.filter { it !in restored }, p.createdAt)
         }
-        settings.update { file.settings }
+        // How loud and on which speakers belongs to the computer, not to the listener.
+        settings.update { file.settings.copy(volume = it.volume, output = it.output) }
         return RestoreResult(file.playlists.size, here.size, file.songs.size - here.size)
     }
 }

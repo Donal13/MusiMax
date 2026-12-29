@@ -1,19 +1,22 @@
 # MusiMax: notes for working on this codebase
 
-Private music player for the owner's own files (Kotlin, Compose Multiplatform, Media3, FFmpeg). Android now; Windows and Linux are next. Sibling of the owner's AudiMax (audiobooks) and PodMax (podcasts) apps. **No tracking, ads, AI features or network access**: the manifest has no INTERNET permission, and libraries that add one must have it removed.
+Private music player for the owner's own files (Kotlin, Compose Multiplatform, FFmpeg; Media3 on Android). Android and Windows now; Linux is next. Sibling of the owner's AudiMax (audiobooks) and PodMax (podcasts) apps. **No tracking, ads, AI features or network access**: the manifest has no INTERNET permission, and libraries that add one must have it removed. The desktop version opens no network sockets either.
 
 ## Layout
 - `shared/`: a multiplatform library with an Android and a `desktop` target. `./gradlew :shared:compileKotlinDesktop` has to keep working, so nothing in `commonMain` can use Android classes.
   - `data/db/`: Room. `data/library/`: `Scanner` (folders to songs), `MusicTags`, `Cue`, `Lyrics`, `M3u`, `Library` (albums, artists, search; built in memory from the songs). `data/`: `MusicRepository`, `Backup`, `settings/`.
   - `audio/`: `Probe` (which engine plays what), `SoundProcessor` (equalizer, bass, balance, mono, levelling, limiter; plain Kotlin), `ReplayGain`.
   - `playback/`: `MusicPlayer` (what a platform's player must do), `QueueOrder`.
-  - `ui/`: every screen. `AppModel.kt` has navigation and `Platform`, the few things a platform must provide (pickers, back, system colours, widget).
+  - `ui/`: every screen. `AppModel.kt` has navigation and `Platform`, the few things a platform must provide (pickers, back, system colours, widget); `Desktop` is what only a computer has (output devices, mini player) and is null on Android.
 - `app/`: Android only.
   - `playback/`: `PlaybackService` (MediaLibraryService: notification, headset, Android Auto), `QueuePlayer` (the queue on ExoPlayer), `AndroidMusicPlayer` (the screens' hold on the service), `SoundOutput`, `MediaItems`.
-  - `audio/` and `src/main/cpp/`: FFmpeg through JNI (`musimax.cpp`), the MP3 index, prebuilt FFmpeg static libraries per ABI.
+  - `audio/` and `src/main/cpp/`: FFmpeg through JNI, the MP3 index, prebuilt FFmpeg static libraries per ABI.
   - `files/`: folder access (SAF). `widget/`: the Glance widget.
-
-A desktop version needs its own `MusicPlayer`, `MusicFiles` (file access) and `Platform`; the rest is there.
+- `native/musimax.cpp`: the FFmpeg bridge, shared by Android and desktop. Test both after a change.
+- `desktop/`: Windows and Linux, plain Kotlin/JVM.
+  - `playback/`: `PlayQueue` (the queue, immutable), `AudioEngine` (one thread: decode, process, write), `DesktopPlayer` (what the screens hold).
+  - `audio/`: `SoundOut` over miniaudio. `files/`, `system/` (media keys, single instance, data folder), `ui/` (windows, dialogs, shortcuts, mini player).
+  - `native/`: `output.cpp` (sound card), `windows.cpp` (media panel, file dialogs, title bar), prebuilt FFmpeg. Built into `resources/<system>/`, which is checked in.
 
 ## Design decisions
 - **Two engines.** Android decodes the pairs in `Formats.nativePairs`; everything else goes to FFmpeg. A file that fails natively is switched to FFmpeg and that is remembered (`tracks.engine`).
@@ -21,6 +24,10 @@ A desktop version needs its own `MusicPlayer`, `MusicFiles` (file access) and `P
 - **VBR MP3s use our own frame index** (`IndexedMp3Extractor`): Media3's index seeking does nothing when the file has a Xing table, which is only good to 1/256 of the file.
 - **The queue is ExoPlayer's playlist plus its shuffle order.** Everything public in `QueuePlayer` counts in playing order.
 - **Volume levelling changes with the sound, not the display.** The next song is decoded before the current one ends, so `SongAwareRenderer` looks up the song of each buffer.
+- **On desktop everything goes through FFmpeg into one output stream** at the device's rate that stays open from song to song, so songs join without a gap. `marks` says which song each place in the stream belongs to; what the screens show is what is heard, not what was decoded. A changed queue takes back what was already written.
+- Each new progress position redraws the desktop window; `rememberProgress` keeps the steps as large as can go unseen.
+- In `windows.cpp` the media controls are declared by hand, as Zig has no WinRT headers. The order of virtual functions is the interface: never add one in between.
+- The desktop's data is in `%APPDATA%\MusiMax` or `$XDG_DATA_HOME/musimax`. **Give every test run its own** with `-Dmusimax.data=<folder>` (for the built program through `JAVA_TOOL_OPTIONS`), or it opens the owner's library.
 - Songs are matched across rescans by path, then by fingerprint, so moved files keep their stats and playlists. Songs that vanish are only marked missing. What the listener adds (favourites, counts) is in `stats`, apart from what the scan writes.
 - The listener's files are never written to.
 - Settings are one JSON string (`AppSettings`); every field needs a default.
@@ -32,10 +39,13 @@ A desktop version needs its own `MusicPlayer`, `MusicFiles` (file access) and `P
 AGP 8.13.2 / Gradle 8.14 / Kotlin 2.3.21 / KSP 2.3.10 / Compose Multiplatform 1.11.1 / Media3 1.10.1 / Room 2.8.5 / Glance 1.2.0 / NDK 28.2.13676358. Compose Multiplatform 1.12 and newer AndroidX lines need AGP 9 and compileSdk 37, so upgrade deliberately. `IndexedMp3Extractor` and `SongAwareRenderer` rely on Media3 internals; rerun the device tests after a Media3 upgrade.
 
 ## Build and test
+- `./gradlew :desktop:test`: the desktop player (gapless joins to the sample, seeking, queue, restart), every screen drawn to `desktop/build/screens`, a real window. Silent. With `MUSIMAX_TEST_MUSIC=<folder from make_music.py>` also every format.
+- `./gradlew :desktop:run`, `:desktop:createDistributable` (program folder), `:desktop:packageMsi` (installer). They need a full JDK 23, the test and the compiler don't.
+- `desktop/native/build.sh [windows] [linux]`: builds the native library for both systems on either, with Zig from pip.
 - `./gradlew :shared:desktopTest`: library, scanner (on a real in-memory database), files, sound, colours.
 - `tools/device-test.sh [Class#method ...]`: `PlaybackTest` on a connected device: every song to its end, gapless joins, exact seeking, queue, levelling, sleep timer, Android Auto. It plays what is in the debug app's library, so first add the music from `tools/test-music/make_music.py`. `SONGS=part-of-a-path` limits it to some files, for trying other formats.
 - Room is at schema version 1, exported to `shared/schemas/`. Entity changes need a version bump **and a migration**.
-- FFmpeg: `tools/ffmpeg/build.sh` per ABI. Keep it LGPL: never enable GPL or nonfree parts.
+- FFmpeg: `tools/ffmpeg/build.sh` per ABI, or `windows`/`linux` for the desktop. Keep it LGPL: never enable GPL or nonfree parts.
 - Release signing: `keystore.properties` and a `.jks`, both gitignored.
 - The headless emulator crashes on this machine; use `emulator -avd <name> -qt-hide-window -no-audio -no-snapshot-save`.
 - `uiautomator dump` returns nothing while music plays, because the progress bar never rests. Pause first.

@@ -51,6 +51,11 @@ data class AppSettings(
     val sleepFinishSong: Boolean = true,
     val widgetOpacity: Int = 100,
 
+    /** The app's own volume, on desktop: 1 is all the way up. */
+    val volume: Float = 1f,
+    /** The sound device to play on, on desktop. Empty is the one the system uses. */
+    val output: String = "",
+
     /** False until the stored settings have been read. */
     @Transient val loaded: Boolean = false,
 )

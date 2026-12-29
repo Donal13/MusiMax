@@ -74,6 +74,28 @@ private fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRan
     }
 }
 
+/** Which device the sound goes to. */
+@Composable
+private fun OutputRow(desktop: Desktop, now: String) {
+    val app = LocalApp.current
+    var open by remember { mutableStateOf(false) }
+    val all by produceState(emptyList<String>(), open) { value = desktop.outputs() }
+    val default = "Your computer's default"
+    Box {
+        SettingRow("Play through", if (now.isEmpty()) default else if (now in all || all.isEmpty()) now else "$now (not connected)", { open = true }) { Icon(Icons.Rounded.Speaker, null) }
+        DropdownMenu(open, { open = false }) {
+            (listOf("") + all).forEach { name ->
+                DropdownMenuItem({ Text(name.ifEmpty { default }) }, { app.change { it.copy(output = name) }; open = false }, leadingIcon = { if (name == now) Icon(Icons.Rounded.Check, null) })
+            }
+        }
+    }
+}
+
+private val SHORTCUTS = listOf(
+    "Space" to "Play or pause", "Ctrl + → / ←" to "Next or previous song", "Shift + → / ←" to "10 seconds on or back", "Ctrl + ↑ / ↓" to "Louder or softer",
+    "Ctrl + F" to "Search", "Ctrl + M" to "Mini player", "Esc" to "Back", "Ctrl + click" to "Select several songs", "Right click" to "What you can do with a song",
+)
+
 @Composable
 fun SettingsScreen(padding: PaddingValues) {
     val app = LocalApp.current
@@ -85,7 +107,7 @@ fun SettingsScreen(padding: PaddingValues) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = inner.calculateBottomPadding() + 24.dp)) {
             Section("Music folders")
             folders.orEmpty().forEach { f ->
-                SettingRow(f.name, if (f.name in scan.unreachable) "Can't be read at the moment" else null) {
+                SettingRow(f.name, if (f.name in scan.unreachable) "Can't be read at the moment" else f.uri.takeIf { app.platform.desktop != null }) {
                     IconButton({ removing = f }) { Icon(Icons.Rounded.Close, "Remove ${f.name}") }
                 }
             }
@@ -104,10 +126,12 @@ fun SettingsScreen(padding: PaddingValues) {
                 SliderRow("Songs without these tags", s.gainUntaggedDb, -12f..0f, 0.5f, Format::db) { v -> app.change { it.copy(gainUntaggedDb = v) } }
             }
 
+            app.platform.desktop?.let { OutputRow(it, s.output) }
+
             Section("Look")
             ChoiceRow("Theme", null, listOf(ThemeMode.SYSTEM to "System", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark"), s.theme) { v -> app.change { it.copy(theme = v) } }
             SwitchRow("Pure black", "In the dark theme, for OLED screens", s.black) { v -> app.change { it.copy(black = v) } }
-            SwitchRow("Colours from covers", "In the player, albums and widget", s.coverColors) { v -> app.change { it.copy(coverColors = v) } }
+            SwitchRow("Colours from covers", if (app.platform.addWidget != null) "In the player, albums and widget" else "In the player and albums", s.coverColors) { v -> app.change { it.copy(coverColors = v) } }
             if (app.platform.systemColors(isDark(s)) != null) SwitchRow("Colours from the wallpaper", null, s.wallpaperColors) { v -> app.change { it.copy(wallpaperColors = v) } }
 
             app.platform.addWidget?.let { add ->
@@ -119,6 +143,16 @@ fun SettingsScreen(padding: PaddingValues) {
             Section("Backup")
             SettingRow("Save a backup", "Playlists, favourites, play counts and settings", { app.platform.saveBackup() }) { Icon(Icons.Rounded.SaveAlt, null) }
             SettingRow("Restore a backup", "Add your music folders first", { app.platform.openBackup() }) { Icon(Icons.Rounded.FileOpen, null) }
+
+            if (app.platform.desktop != null) {
+                Section("Keyboard")
+                SHORTCUTS.forEach { (keys, what) ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
+                        Text(what, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(keys, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
 
             Section("About")
             SettingRow("MusiMax ${app.platform.version}", "No accounts, ads or tracking, and no internet access. Your music files are never changed. Includes FFmpeg, under the LGPL 2.1.")
@@ -143,11 +177,12 @@ fun EqualizerScreen(padding: PaddingValues) {
     fun edit(block: SoundSettings.() -> SoundSettings) { sound = sound.block() }
     DetailBar("Equalizer", padding, { Switch(sound.equalizer, { edit { copy(equalizer = it) } }, Modifier.padding(end = 16.dp).semantics { contentDescription = "Equalizer" }) }) { inner ->
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = inner.calculateBottomPadding() + 24.dp)) {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SoundProcessor.PRESETS.forEach { (name, bands) ->
+            @Composable
+            fun presets() = SoundProcessor.PRESETS.forEach { (name, bands) ->
                     FilterChip(sound.bands == bands, { edit { copy(equalizer = true, bands = bands) } }, { Text(name) })
-                }
             }
+            if (app.platform.desktop != null) FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { presets() }
+            else Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { presets() }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp), Arrangement.SpaceEvenly) {
                 SoundProcessor.BANDS.forEachIndexed { i, hz ->
                     val name = if (hz >= 1000) "${(hz / 1000).toInt()}k" else "${hz.toInt()}"

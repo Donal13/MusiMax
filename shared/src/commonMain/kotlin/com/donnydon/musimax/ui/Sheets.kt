@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -17,6 +18,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.donnydon.musimax.audio.Formats
 import com.donnydon.musimax.data.db.TrackEntity
 import com.donnydon.musimax.data.library.MusicTags
@@ -28,6 +36,7 @@ fun Sheets() {
     val app = LocalApp.current
     val sheet = app.sheet ?: return
     val close = { app.sheet = null }
+    if (sheet is Sheet.Song && app.platform.desktop != null) return PointerMenu(close) { SongMenu(sheet.track, sheet.extra, close) }
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         when (sheet) {
             is Sheet.Song -> SongMenu(sheet.track, sheet.extra, close)
@@ -35,6 +44,25 @@ fun Sheets() {
             is Sheet.Details -> Details(sheet.track)
             Sheet.Queue -> Queue(close)
             Sheet.Sleep -> Sleep(close)
+        }
+    }
+}
+
+/** A menu where the mouse is, as computers have them. */
+@Composable
+private fun PointerMenu(close: () -> Unit, content: @Composable () -> Unit) {
+    val at = LocalApp.current.pointer
+    val place = remember(at) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset(
+                at.x.coerceAtMost(windowSize.width - popupContentSize.width).coerceAtLeast(0),
+                at.y.coerceAtMost(windowSize.height - popupContentSize.height).coerceAtLeast(0),
+            )
+        }
+    }
+    Popup(place, close, PopupProperties(focusable = true)) {
+        Surface(Modifier.padding(8.dp).width(320.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp) {
+            Box(Modifier.padding(top = 8.dp)) { content() }
         }
     }
 }

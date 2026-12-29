@@ -3,11 +3,16 @@ package com.donnydon.musimax.ui
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.unit.IntOffset
 import com.donnydon.musimax.data.MusicRepository
 import com.donnydon.musimax.data.Playlist
 import com.donnydon.musimax.data.db.TrackEntity
@@ -44,8 +49,20 @@ sealed interface Sheet {
     data object Sleep : Sheet
 }
 
+/** What only a computer has. */
+interface Desktop {
+    /** The names of the devices sound can go to. */
+    suspend fun outputs(): List<String>
+
+    /** Swaps the window for a small one that stays on top of others. */
+    fun showMini()
+}
+
 /** What the screens ask of the system they run on. */
 interface Platform {
+    /** Null on a phone or tablet. */
+    val desktop: Desktop?
+
     /** Lets the listener pick a folder with music, then adds it. */
     fun addFolder()
     fun importPlaylist()
@@ -77,6 +94,12 @@ class AppModel(
     var playerOpen by mutableStateOf(false)
     var sheet by mutableStateOf<Sheet?>(null)
     val messages = SnackbarHostState()
+
+    /** Where the mouse was last pressed, for menus. */
+    var pointer = IntOffset.Zero
+
+    /** Something is being typed, so letters aren't keyboard shortcuts. */
+    var typing by mutableStateOf(false)
 
     fun open(screen: Screen) {
         playerOpen = false
@@ -119,6 +142,13 @@ class AppModel(
         player.addToQueue(tracks)
         say(if (tracks.size == 1) "Added to the queue" else "${tracks.size} songs added to the queue")
     }
+}
+
+/** For text fields: tells [AppModel.typing]. */
+fun Modifier.typing(): Modifier = composed {
+    val app = LocalApp.current
+    DisposableEffect(Unit) { onDispose { app.typing = false } }
+    onFocusChanged { app.typing = it.isFocused }
 }
 
 val LocalApp = staticCompositionLocalOf<AppModel> { error("No app") }

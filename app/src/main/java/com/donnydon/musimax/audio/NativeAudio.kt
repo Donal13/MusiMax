@@ -21,7 +21,7 @@ object NativeAudio {
     fun mp3Index(context: Context, uri: Uri): LongArray? = open(context, uri)?.let(::nativeMp3Index)
 
     fun openDecoder(context: Context, uri: Uri): PcmDecoder? =
-        open(context, uri)?.let(::nativeOpen)?.takeIf { it != 0L }?.let { PcmDecoder(it) }
+        open(context, uri)?.let { nativeOpen(it, false) }?.takeIf { it != 0L }?.let { PcmDecoder(it) }
 
     /** Decodes a file to 16-bit PCM. Not thread-safe; close when done. */
     class PcmDecoder internal constructor(private var handle: Long) : AutoCloseable {
@@ -47,7 +47,7 @@ object NativeAudio {
     private external fun nativeProbe(fd: Int): ByteArray?
     private external fun nativeCover(fd: Int): ByteArray?
     private external fun nativeMp3Index(fd: Int): LongArray?
-    private external fun nativeOpen(fd: Int): Long
+    private external fun nativeOpen(fd: Int, asFloat: Boolean): Long
 
     private external fun nativeSampleRate(handle: Long): Int
     private external fun nativeChannels(handle: Long): Int

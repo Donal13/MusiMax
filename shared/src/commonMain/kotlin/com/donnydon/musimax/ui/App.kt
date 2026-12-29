@@ -10,7 +10,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import com.donnydon.musimax.data.library.Library
 
 private class Destination(val screen: Screen, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
@@ -21,6 +25,9 @@ private val main = listOf(
     Destination(Screen.Playlists, "Playlists", Icons.AutoMirrored.Rounded.QueueMusic),
     Destination(Screen.Search, "Search", Icons.Rounded.Search),
 )
+
+/** Whether there is a way to the settings next to the screens already. */
+val LocalSettingsInRail = staticCompositionLocalOf { false }
 
 @Composable
 fun App(app: AppModel) {
@@ -60,13 +67,20 @@ private fun Main(library: Library) {
     app.platform.OnBack(app.stack.size > 1 && !app.playerOpen) { app.back() }
     LaunchedEffect(state.error) { state.error?.let(app::say) }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) awaitPointerEvent(PointerEventPass.Initial).let { e -> if (e.type == PointerEventType.Press) app.pointer = e.changes.first().position.round() }
+        }
+    }) {
         val wide = maxWidth >= 700.dp
+        // A phone on its side is wide too, but has no height to spare.
+        val bar = wide && maxHeight >= 480.dp
         Row(Modifier.fillMaxSize()) {
             if (wide) NavigationRail {
                 Spacer(Modifier.weight(1f))
                 main.forEach { d -> NavigationRailItem(app.stack.getOrNull(1) == d.screen || (d.screen == Screen.Home && app.stack.size == 1), { app.openMain(d.screen) }, { Icon(d.icon, null) }, label = { Text(d.title) }) }
                 Spacer(Modifier.weight(1f))
+                if (bar) NavigationRailItem(app.stack.getOrNull(1) == Screen.Settings, { app.openMain(Screen.Settings) }, { Icon(Icons.Rounded.Settings, null) }, label = { Text("Settings") })
             }
             Scaffold(
                 Modifier.weight(1f), containerColor = MaterialTheme.colorScheme.background,
@@ -74,7 +88,11 @@ private fun Main(library: Library) {
                 bottomBar = {
                     Column {
                         if (scan.running && scan.total > 0) LinearProgressIndicator({ scan.done.toFloat() / scan.total }, Modifier.fillMaxWidth())
-                        MiniPlayer(state, if (wide) Modifier.navigationBarsPadding().padding(bottom = 8.dp) else Modifier.padding(bottom = 8.dp))
+                        when {
+                            bar -> PlayerBar(state, Modifier.navigationBarsPadding().padding(bottom = 8.dp))
+                            wide -> MiniPlayer(state, Modifier.navigationBarsPadding().padding(bottom = 8.dp))
+                            else -> MiniPlayer(state, Modifier.padding(bottom = 8.dp))
+                        }
                         if (!wide) NavigationBar {
                             main.forEach { d ->
                                 NavigationBarItem(app.stack.getOrNull(1) == d.screen || (d.screen == Screen.Home && app.stack.size == 1), { app.openMain(d.screen) }, { Icon(d.icon, null) }, label = { Text(d.title) })
@@ -84,7 +102,7 @@ private fun Main(library: Library) {
                 },
             ) { padding ->
                 AnimatedContent(screen, transitionSpec = { fadeIn() togetherWith fadeOut() }) { s ->
-                    saved.SaveableStateProvider(s.toString()) { Show(s, library, scan.running, padding) }
+                    CompositionLocalProvider(LocalSettingsInRail provides bar) { saved.SaveableStateProvider(s.toString()) { Show(s, library, scan.running, padding) } }
                 }
             }
         }

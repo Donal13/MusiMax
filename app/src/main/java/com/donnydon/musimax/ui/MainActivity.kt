@@ -65,8 +65,7 @@ class MainActivity : ComponentActivity(), Platform {
     private val backupPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) attempt("That isn't a MusiMax backup") {
             val data = withContext(Dispatchers.IO) { c.files.read(uri.toString(), 100_000_000) } ?: error("Too large")
-            val r = c.backup.restore(data.decodeToString())
-            model.say("Restored ${if (r.playlists == 1) "1 playlist" else "${r.playlists} playlists"}" + if (r.notFound > 0) ". Not in your library: ${Format.songs(r.notFound)}" else "")
+            model.say(c.backup.restore(data.decodeToString()).summary)
         }
     }
 
@@ -125,6 +124,7 @@ class MainActivity : ComponentActivity(), Platform {
     // ---- Platform ----------------------------------------------------------------------------
 
     override val version: String get() = BuildConfig.VERSION_NAME
+    override val desktop: Desktop? get() = null
     // Starts in the Music folder: left alone the picker starts at the top, which Android doesn't let anyone choose.
     override fun addFolder() = folderPicker.launch(DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Music"))
     override fun importPlaylist() = playlistPicker.launch(arrayOf("*/*"))

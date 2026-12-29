@@ -2,20 +2,19 @@
 //
 // probe() reads everything the library needs to know about a file: format, length, tags and
 // chapters. cover() returns the embedded artwork. The decoder functions turn any supported file
-// into 16-bit PCM that can be read from any position, which is how formats Android can't play
-// reach the player.
+// into PCM that can be read from any position: on Android for the formats it can't play itself, on
+// the desktop for everything.
 //
 // Every function that takes a file descriptor owns it, and closes it whatever happens.
 
 #include <jni.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 extern "C" {
@@ -26,6 +25,8 @@ extern "C" {
 #include <libavutil/opt.h>
 #include <libswresample/swresample.h>
 }
+
+#include "files.h"
 
 namespace {
 
@@ -41,10 +42,7 @@ struct FdSource {
 
 int ioRead(void *opaque, uint8_t *buf, int len) {
     auto *s = static_cast<FdSource *>(opaque);
-    ssize_t n;
-    do {
-        n = pread64(s->fd, buf, static_cast<size_t>(len), s->pos);
-    } while (n < 0 && errno == EINTR);
+    ssize_t n = readAt(s->fd, buf, static_cast<size_t>(len), s->pos);
     if (n < 0) return AVERROR(errno);
     if (n == 0) return AVERROR_EOF;
     s->pos += n;
@@ -75,7 +73,7 @@ public:
 
     ~MediaFile() {
         closeFormat();
-        if (src_.fd >= 0) close(src_.fd);
+        if (src_.fd >= 0) closeFile(src_.fd);
     }
 
     MediaFile(const MediaFile &) = delete;
@@ -83,9 +81,8 @@ public:
 
     bool open() {
         closeFormat();
-        struct stat64 st {};
-        if (fstat64(src_.fd, &st) != 0 || st.st_size <= 0) return false;
-        src_.size = st.st_size;
+        src_.size = sizeOf(src_.fd);
+        if (src_.size <= 0) return false;
         src_.pos = 0;
 
         auto *buffer = static_cast<uint8_t *>(av_malloc(kIoBuffer));
@@ -237,10 +234,10 @@ jbyteArray cover(JNIEnv *env, int fd) {
 
 // ---- Decoding ----------------------------------------------------------------------------------
 
-/** Decodes a file to interleaved 16-bit PCM, mono or stereo, at the file's own sample rate. */
+/** Decodes a file to interleaved PCM, 16-bit or float, mono or stereo, at the file's own sample rate. */
 class Decoder {
 public:
-    explicit Decoder(int fd) : file_(fd) {}
+    Decoder(int fd, bool asFloat) : file_(fd), format_(asFloat ? AV_SAMPLE_FMT_FLT : AV_SAMPLE_FMT_S16) {}
 
     ~Decoder() {
         closeCodec();
@@ -256,6 +253,7 @@ public:
 
     int rate() const { return rate_; }
     int channels() const { return channels_; }
+    int frameBytes() const { return channels_ * av_get_bytes_per_sample(format_); }
     int64_t durationMs() const { return file_.durationMs(); }
 
     /** Length in samples where the file states it exactly, or 0. */
@@ -322,6 +320,7 @@ private:
     }
 
     MediaFile file_;
+    const AVSampleFormat format_;
     AVCodecContext *codec_ = nullptr;
     SwrContext *swr_ = nullptr;
     AVPacket *pkt_ = nullptr;
@@ -432,7 +431,7 @@ private:
             av_channel_layout_copy(&in, &frame_->ch_layout);
         }
         av_channel_layout_default(&out, channels_);
-        int r = swr_alloc_set_opts2(&swr_, &out, AV_SAMPLE_FMT_S16, rate_, &in,
+        int r = swr_alloc_set_opts2(&swr_, &out, format_, rate_, &in,
                                     static_cast<AVSampleFormat>(frame_->format), frame_->sample_rate, 0, nullptr);
         av_channel_layout_uninit(&in);
         av_channel_layout_uninit(&out);
@@ -449,7 +448,7 @@ private:
     /** Converts the decoded frame and appends the part at or after the seek target. */
     void emit() {
         if (frame_->nb_samples <= 0 || frame_->sample_rate <= 0 || !setUpResampler()) return;
-        const int frameBytes = channels_ * 2;
+        const int frameBytes = this->frameBytes();
 
         if (!located_) {
             int64_t ts = frame_->best_effort_timestamp;
@@ -489,13 +488,13 @@ private:
 
 /** The last resort for a file that says nothing about its length: decode all of it. */
 int64_t decodedDurationMs(int fd) {
-    Decoder d(dup(fd));
+    Decoder d(duplicate(fd), false);
     if (!d.open()) return 0;
     std::vector<uint8_t> pcm(64 * 1024);
     int64_t bytes = 0;
     int n;
     while ((n = d.read(pcm.data(), static_cast<int>(pcm.size()))) > 0) bytes += n;
-    return bytes / (d.channels() * 2) * 1000 / d.rate();
+    return bytes / d.frameBytes() * 1000 / d.rate();
 }
 
 jbyteArray probe(JNIEnv *env, int fd) {
@@ -564,8 +563,8 @@ JNI_FN(jbyteArray, nativeProbe)(JNIEnv *env, jobject, jint fd) { return probe(en
 
 JNI_FN(jbyteArray, nativeCover)(JNIEnv *env, jobject, jint fd) { return cover(env, fd); }
 
-JNI_FN(jlong, nativeOpen)(JNIEnv *, jobject, jint fd) {
-    auto *d = new Decoder(fd);
+JNI_FN(jlong, nativeOpen)(JNIEnv *, jobject, jint fd, jboolean asFloat) {
+    auto *d = new Decoder(fd, asFloat);
     if (!d->open()) {
         delete d;
         return 0;
@@ -589,5 +588,29 @@ JNI_FN(jint, nativeRead)(JNIEnv *env, jobject, jlong h, jbyteArray buffer, jint 
     if (n > 0) env->SetByteArrayRegion(buffer, offset, n, reinterpret_cast<const jbyte *>(scratch.data()));
     return n;
 }
+
+#ifndef __ANDROID__
+
+/** Opens a file by its name, UTF-16 on Windows and UTF-8 elsewhere, ending in a zero. */
+JNI_FN(jint, nativeOpenFile)(JNIEnv *env, jobject, jbyteArray name) {
+    jbyte *path = env->GetByteArrayElements(name, nullptr);
+    if (!path) return -1;
+    int fd = openFile(reinterpret_cast<std::conditional_t<sizeof(wchar_t) == 2, const wchar_t *, const char *>>(path));
+    env->ReleaseByteArrayElements(name, path, JNI_ABORT);
+    return fd;
+}
+
+/** Fills [buffer] with samples of a decoder opened for floats. Returns the number of frames, 0 at the end, or -1. */
+JNI_FN(jint, nativeReadFloats)(JNIEnv *env, jobject, jlong h, jfloatArray buffer, jint frames) {
+    thread_local std::vector<uint8_t> scratch;
+    const int frameBytes = decoder(h)->frameBytes();
+    scratch.resize(static_cast<size_t>(frames) * frameBytes);
+    int n = decoder(h)->read(scratch.data(), static_cast<int>(scratch.size()));
+    if (n <= 0) return n;
+    env->SetFloatArrayRegion(buffer, 0, n / static_cast<int>(sizeof(float)), reinterpret_cast<const jfloat *>(scratch.data()));
+    return n / frameBytes;
+}
+
+#endif
 
 JNI_FN(void, nativeClose)(JNIEnv *, jobject, jlong h) { delete decoder(h); }
