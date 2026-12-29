@@ -83,4 +83,5 @@ internal object NativeOutput {
     external fun nativeWrite(handle: Long, samples: FloatArray, frames: Int, rate: Int): Long
     external fun nativeCaptured(handle: Long): FloatArray
     external fun nativeClose(handle: Long)
+    external fun nativeLeave()
 }

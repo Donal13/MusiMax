@@ -196,7 +196,7 @@ private fun <T> SortMenu(all: List<T>, title: (T) -> String, now: T, down: Boole
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort") }
-        DropdownMenu(open, { open = false }) {
+        Menu(open, { open = false }) {
             all.forEach { s ->
                 DropdownMenuItem({ Text(title(s)) }, { open = false; onChange(s, if (s == now) !down else false) }, trailingIcon = {
                     if (s == now) Icon(if (down) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward, if (down) "Descending" else "Ascending")
@@ -385,7 +385,7 @@ private fun MoreActions(tracks: List<TrackEntity>, extra: @Composable ColumnScop
     var open by remember { mutableStateOf(false) }
     val close = { open = false }
     IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "More") }
-    DropdownMenu(open, close) {
+    Menu(open, close) {
         if (tracks.isNotEmpty()) {
             DropdownMenuItem({ Text("Play next") }, { close(); app.playNext(tracks) }, leadingIcon = { Icon(Icons.Rounded.SkipNext, null) })
             DropdownMenuItem({ Text("Add to queue") }, { close(); app.addToQueue(tracks) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null) })

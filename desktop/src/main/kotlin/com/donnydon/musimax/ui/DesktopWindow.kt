@@ -55,6 +55,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowState
 import com.donnydon.musimax.system.NativeSystem
 import com.donnydon.musimax.system.WindowsNative
+import kotlinx.coroutines.delay
 
 private val icon by lazy { BitmapPainter(loadImageBitmap(WindowPlace::class.java.getResourceAsStream("/musimax.png")!!)) }
 fun appIcon(): Painter = icon
@@ -102,17 +103,34 @@ fun shortcut(e: KeyEvent, app: AppModel, platform: DesktopPlatform): Boolean {
 /** A small player that stays on top of other windows. */
 @Composable
 fun MiniWindow(app: AppModel, state: WindowState, onFull: () -> Unit, onQuit: () -> Unit) {
+    val place = remember { state.position }
     Window(
         onQuit, state, title = "MusiMax", icon = appIcon(), undecorated = true, resizable = false, alwaysOnTop = true,
         onPreviewKeyEvent = { e ->
-            if (e.key == Key.Escape && e.type == KeyEventType.KeyDown) onFull()
-            shortcut(e, app, app.platform as DesktopPlatform)
+            val back = e.key == Key.Escape || e.key == Key.M && e.isCtrlPressed
+            if (back && e.type == KeyEventType.KeyDown) onFull()
+            back || shortcut(e, app, app.platform as DesktopPlatform)
         },
     ) {
-        LaunchedEffect(Unit) { if (NativeSystem.windows) WindowsNative.nativeRoundCorners(window.windowHandle) }
+        LaunchedEffect(Unit) {
+            if (NativeSystem.windows) return@LaunchedEffect WindowsNative.nativeRoundCorners(window.windowHandle)
+            // Some window managers' first messages make Java move a window without a frame to the corner of the screen.
+            repeat(20) {
+                delay(20)
+                if (state.position != place) {
+                    state.position = place
+                    return@LaunchedEffect
+                }
+            }
+        }
         val settings by app.settings.state.collectAsState()
-        CompositionLocalProvider(LocalApp provides app) {
-            MusiMaxTheme(settings, app.platform) { WindowDraggableArea { MiniContent(app, onFull) } }
+        LinuxLook.Apply {
+            CompositionLocalProvider(LocalApp provides app) {
+                MusiMaxTheme(settings, app.platform) {
+                    // Around the area to drag by and not in it, where it would keep the presses to itself.
+                    Box(Modifier.pointerInput(Unit) { detectTapGestures(onDoubleTap = { onFull() }) }) { WindowDraggableArea { MiniContent(app, onFull) } }
+                }
+            }
         }
     }
 }
@@ -125,7 +143,7 @@ fun MiniContent(app: AppModel, onFull: () -> Unit) {
     val track = state.track
     CoverTheme(track?.cover, settings) {
         val colors = MaterialTheme.colorScheme
-        Surface(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { onFull() }) }, color = colors.secondaryContainer) {
+        Surface(Modifier.fillMaxSize(), color = colors.secondaryContainer) {
             Column {
                 Row(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
                     Cover(track?.cover, Modifier.size(66.dp), 10.dp)

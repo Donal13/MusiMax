@@ -182,4 +182,25 @@ class ScreensTest {
             t.await("the clicked song") { it.isPlaying }
         }
     }
+
+    @Test
+    fun goingBackClosesWhatIsOnTopFirst() {
+        library()
+        stage(1000, 700) {
+            ui { model.open(Screen.Album(t.c.music.library.value!!.albums.first().key)) }
+            settle()
+            val here = model.stack.size
+            click(972f, 32f)
+            ui { platform.back() }
+            settle(200)
+            assertEquals(here, model.stack.size, "The menu wasn't what closed")
+            ui { model.sheet = Sheet.Queue }
+            settle()
+            ui { platform.back() }
+            settle(200)
+            assertTrue(model.sheet == null && model.stack.size == here)
+            ui { platform.back() }
+            assertEquals(here - 1, model.stack.size)
+        }
+    }
 }

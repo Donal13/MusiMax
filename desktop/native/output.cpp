@@ -11,6 +11,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <thread>
 #include <vector>
@@ -89,6 +90,8 @@ public:
     }
 
     ~Output() {
+        // Only stopping wakes the device's thread, which would wait forever for a PulseAudio device that has gone.
+        if (hasDevice_ && context_.backend == ma_backend_pulseaudio) ma_device_stop(&device_);
         if (hasDevice_) ma_device_uninit(&device_);
         if (hasContext_) ma_context_uninit(&context_);
         swr_free(&swr_);
@@ -100,6 +103,18 @@ public:
     int space() const { return static_cast<int>(capacity() - (written() - played())); }
     int underruns() const { return underruns_.load(); }
     bool running() const { return ma_device_get_state(&device_) == ma_device_state_started; }
+
+    /** Whether a started device still plays. miniaudio doesn't notice when PulseAudio or PipeWire takes one away. */
+    bool alive() const {
+        if (!running()) return false;
+#ifdef MA_HAS_PULSEAUDIO
+        if (context_.backend == ma_backend_pulseaudio) {
+            auto state = reinterpret_cast<ma_pa_stream_get_state_proc>(context_.pulse.pa_stream_get_state);
+            if (state(static_cast<const ma_pa_stream *>(device_.pulse.pStreamPlayback)) != MA_PA_STREAM_READY) return false;
+        }
+#endif
+        return now() - asked_.load() < 3'000;
+    }
     void setVolume(float v) { volume_.store(v); }
 
     /** Takes [frames] stereo frames at [rate]. The caller leaves room for them. Returns [written]. */
@@ -130,6 +145,7 @@ public:
     bool start() {
         quiet_.store(false);
         stopping_.store(false);
+        asked_.store(now());
         return running() || ma_device_start(&device_) == MA_SUCCESS;
     }
 
@@ -177,6 +193,7 @@ private:
     std::atomic<bool> quiet_{false};
     std::atomic<float> volume_{1.0f};
     std::atomic<int> underruns_{0};
+    std::atomic<int64_t> asked_{0};  // When the device last wanted sound.
 
     // The device thread's own.
     float envelope_ = 1.0f;
@@ -190,6 +207,10 @@ private:
 
     bool capturing_ = false;
     std::vector<float> captured_;
+
+    static int64_t now() {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
 
     uint64_t capacity() const { return ring_.size() / kChannels; }
 
@@ -234,6 +255,7 @@ private:
     }
 
     void render(float *out, ma_uint32 frames) {
+        asked_.store(now());
         uint64_t r = read_.load(std::memory_order_relaxed);
         const uint64_t w = write_.load(std::memory_order_acquire);
         const float volume = volume_.load();
@@ -304,6 +326,9 @@ JNI_FN(jbyteArray, nativeDevices)(JNIEnv *env, jobject) {
     return out;
 }
 
+/** Ends the process without running the libraries' exit handlers. */
+JNI_FN(void, nativeLeave)(JNIEnv *, jobject) { std::_Exit(0); }
+
 JNI_FN(jlong, nativeOpen)(JNIEnv *env, jobject, jbyteArray name, jboolean silent, jint silentRate) {
     auto *o = new Output();
     if (!o->open(text(env, name), silent, silentRate)) {
@@ -317,7 +342,7 @@ JNI_FN(jint, nativeRate)(JNIEnv *, jobject, jlong h) { return output(h)->rate();
 JNI_FN(jlong, nativePlayed)(JNIEnv *, jobject, jlong h) { return output(h)->played(); }
 JNI_FN(jint, nativeSpace)(JNIEnv *, jobject, jlong h) { return output(h)->space(); }
 JNI_FN(jint, nativeUnderruns)(JNIEnv *, jobject, jlong h) { return output(h)->underruns(); }
-JNI_FN(jboolean, nativeRunning)(JNIEnv *, jobject, jlong h) { return output(h)->running(); }
+JNI_FN(jboolean, nativeRunning)(JNIEnv *, jobject, jlong h) { return output(h)->alive(); }
 JNI_FN(void, nativeVolume)(JNIEnv *, jobject, jlong h, jfloat v) { output(h)->setVolume(v); }
 JNI_FN(jboolean, nativeStart)(JNIEnv *, jobject, jlong h) { return output(h)->start(); }
 JNI_FN(void, nativeStop)(JNIEnv *, jobject, jlong h) { output(h)->stop(); }

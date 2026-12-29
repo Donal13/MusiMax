@@ -4,10 +4,6 @@ import com.donnydon.musimax.audio.NativeLibrary
 
 /** Windows' own functions, in windows.cpp. */
 object WindowsNative {
-    const val FOLDER = 0
-    const val OPEN = 1
-    const val SAVE = 2
-
     init {
         NativeLibrary.load()
     }
@@ -28,5 +24,6 @@ object WindowsNative {
     @JvmStatic external fun nativeTitleBar(window: Long, dark: Boolean, color: Int)
     @JvmStatic external fun nativeRoundCorners(window: Long)
     @JvmStatic external fun nativeLetOthersToFront()
+    /** [kind] is the place in [Ask]. */
     @JvmStatic external fun nativePick(kind: Int, owner: Long, title: String, name: String, types: String, folder: String): String?
 }

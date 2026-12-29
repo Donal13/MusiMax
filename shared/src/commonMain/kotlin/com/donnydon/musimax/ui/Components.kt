@@ -14,6 +14,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.LazyListState
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.*
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -143,9 +145,20 @@ fun MenuRow(icon: ImageVector, text: String, onClick: () -> Unit) {
     }
 }
 
+/** For what lies over a screen: going back closes it, and not the screen behind it. */
+@Composable
+fun BackCloses(close: () -> Unit) = LocalApp.current.platform.OnBack(true, close)
+
+@Composable
+fun Menu(open: Boolean, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (open) BackCloses(close)
+    DropdownMenu(open, close, content = content)
+}
+
 @Composable
 fun NameDialog(title: String, initial: String, confirm: String, onDone: (String) -> Unit, onClose: () -> Unit) {
     var name by remember { mutableStateOf(initial) }
+    BackCloses(onClose)
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(title) },
@@ -158,13 +171,16 @@ fun NameDialog(title: String, initial: String, confirm: String, onDone: (String)
 }
 
 @Composable
-fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onClose: () -> Unit) = AlertDialog(
-    onDismissRequest = onClose,
-    title = { Text(title) },
-    text = { Text(text) },
-    confirmButton = { TextButton({ onClose(); onConfirm() }) { Text(confirm) } },
-    dismissButton = { TextButton(onClose) { Text("Cancel") } },
-)
+fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onClose: () -> Unit) {
+    BackCloses(onClose)
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { TextButton({ onClose(); onConfirm() }) { Text(confirm) } },
+        dismissButton = { TextButton(onClose) { Text("Cancel") } },
+    )
+}
 
 /** What the scroller needs to know of a list or a grid. */
 private class Scrolled(val state: ScrollableState, val total: () -> Int, val shown: () -> Int, val first: () -> Int, val go: suspend (Int) -> Unit)

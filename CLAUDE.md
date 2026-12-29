@@ -1,6 +1,6 @@
 # MusiMax: notes for working on this codebase
 
-Private music player for the owner's own files (Kotlin, Compose Multiplatform, FFmpeg; Media3 on Android). Android and Windows now; Linux is next. Sibling of the owner's AudiMax (audiobooks) and PodMax (podcasts) apps. **No tracking, ads, AI features or network access**: the manifest has no INTERNET permission, and libraries that add one must have it removed. The desktop version opens no network sockets either.
+Private music player for the owner's own files (Kotlin, Compose Multiplatform, FFmpeg; Media3 on Android). For Android, Windows and Linux. Sibling of the owner's AudiMax (audiobooks) and PodMax (podcasts) apps. **No tracking, ads, AI features or network access**: the manifest has no INTERNET permission, and libraries that add one must have it removed. The desktop version opens no network sockets either (its two sockets are files: one to bring a running copy to the front, one to the Linux message bus).
 
 ## Layout
 - `shared/`: a multiplatform library with an Android and a `desktop` target. `./gradlew :shared:compileKotlinDesktop` has to keep working, so nothing in `commonMain` can use Android classes.
@@ -15,8 +15,9 @@ Private music player for the owner's own files (Kotlin, Compose Multiplatform, F
 - `native/musimax.cpp`: the FFmpeg bridge, shared by Android and desktop. Test both after a change.
 - `desktop/`: Windows and Linux, plain Kotlin/JVM.
   - `playback/`: `PlayQueue` (the queue, immutable), `AudioEngine` (one thread: decode, process, write), `DesktopPlayer` (what the screens hold).
-  - `audio/`: `SoundOut` over miniaudio. `files/`, `system/` (media keys, single instance, data folder), `ui/` (windows, dialogs, shortcuts, mini player).
+  - `audio/`: `SoundOut` over miniaudio. `files/`, `system/` (media keys, file dialogs, single instance, data folder; `Linux*` is D-Bus), `ui/` (windows, shortcuts, mini player; `LinuxLook` is theme and scale).
   - `native/`: `output.cpp` (sound card), `windows.cpp` (media panel, file dialogs, title bar), prebuilt FFmpeg. Built into `resources/<system>/`, which is checked in.
+  - `linux/`: launcher, `install.sh` and menu entry of the Linux package.
 
 ## Design decisions
 - **Two engines.** Android decodes the pairs in `Formats.nativePairs`; everything else goes to FFmpeg. A file that fails natively is switched to FFmpeg and that is remembered (`tracks.engine`).
@@ -27,6 +28,11 @@ Private music player for the owner's own files (Kotlin, Compose Multiplatform, F
 - **On desktop everything goes through FFmpeg into one output stream** at the device's rate that stays open from song to song, so songs join without a gap. `marks` says which song each place in the stream belongs to; what the screens show is what is heard, not what was decoded. A changed queue takes back what was already written.
 - Each new progress position redraws the desktop window; `rememberProgress` keeps the steps as large as can go unseen.
 - In `windows.cpp` the media controls are declared by hand, as Zig has no WinRT headers. The order of virtual functions is the interface: never add one in between.
+- **Linux goes through D-Bus** (`dbus-java`): MPRIS for media keys and panels, xdg-desktop-portal for file dialogs (else Swing's) and the dark theme. Everything has to work without a bus as well.
+- **On Linux the program leaves with `_Exit`** (`NativeSystem.leave`), as an ordinary exit hung one time in four in libGLX. So whatever has to be saved is saved in `Main`'s shutdown hook, which also runs on logout. **Nothing in that hook may touch AWT**: on Windows it hangs for ever, also through default values that the serializer compares with (`WindowPlace`).
+- Java takes only whole scale factors on Linux; `LinuxLook.zoom` does the rest, also for sizes of windows. It also counts sideways scrolling as mouse buttons 4 and 5, so back is 6.
+- What lies over a screen (menu, sheet, dialog) calls `BackCloses`, or Escape and the mouse's back button would leave the screen behind it. Use `Menu` instead of `DropdownMenu`.
+- miniaudio doesn't notice when PulseAudio takes a device away: `Output::alive` does.
 - The desktop's data is in `%APPDATA%\MusiMax` or `$XDG_DATA_HOME/musimax`. **Give every test run its own** with `-Dmusimax.data=<folder>` (for the built program through `JAVA_TOOL_OPTIONS`), or it opens the owner's library.
 - Songs are matched across rescans by path, then by fingerprint, so moved files keep their stats and playlists. Songs that vanish are only marked missing. What the listener adds (favourites, counts) is in `stats`, apart from what the scan writes.
 - The listener's files are never written to.
@@ -41,6 +47,8 @@ AGP 8.13.2 / Gradle 8.14 / Kotlin 2.3.21 / KSP 2.3.10 / Compose Multiplatform 1.
 ## Build and test
 - `./gradlew :desktop:test`: the desktop player (gapless joins to the sample, seeking, queue, restart), every screen drawn to `desktop/build/screens`, a real window. Silent. With `MUSIMAX_TEST_MUSIC=<folder from make_music.py>` also every format.
 - `./gradlew :desktop:run`, `:desktop:createDistributable` (program folder), `:desktop:packageMsi` (installer). They need a full JDK 23, the test and the compiler don't.
+- `./gradlew :desktop:packageLinux`: the `.tar.gz` with its own Java, also on Windows with `-Pmusimax.linux.jdk=<Windows JDK> -Pmusimax.linux.jmods=<Linux jmods of the same version>` (Temurin 25 so far). Its launcher needs Java 23 or newer.
+- The task `usedIcons` packs only the icons that the code names (36 MB become 135 KB). It finds them in the class files, so never look up an icon by a name put together at run time.
 - `desktop/native/build.sh [windows] [linux]`: builds the native library for both systems on either, with Zig from pip.
 - `./gradlew :shared:desktopTest`: library, scanner (on a real in-memory database), files, sound, colours.
 - `tools/device-test.sh [Class#method ...]`: `PlaybackTest` on a connected device: every song to its end, gapless joins, exact seeking, queue, levelling, sleep timer, Android Auto. It plays what is in the debug app's library, so first add the music from `tools/test-music/make_music.py`. `SONGS=part-of-a-path` limits it to some files, for trying other formats.

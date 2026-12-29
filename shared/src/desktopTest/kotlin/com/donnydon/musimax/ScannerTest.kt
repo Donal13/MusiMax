@@ -229,4 +229,22 @@ class ScannerTest {
         assertEquals(40, settings.state.first { it.widgetOpacity == 40 }.widgetOpacity)
         assertFailsWith<Exception> { backup.restore("{}") }
     }
+
+    @Test
+    fun backupWithoutPlaylistsIsRecognised() = test {
+        disk.song("m/a.flac", "title" to "A")
+        scanner.scan()
+        val backup = Backup(db, settings)
+        // Nothing in it yet but what it is.
+        backup.restore(backup.create())
+        repo.toggleFavourite(shown().single().id).join()
+        val text = backup.create()
+        repo.toggleFavourite(shown().single().id).join()
+        assertEquals(0, backup.restore(text).notFound)
+        assertTrue(db.stats().all().single().favouriteAt > 0)
+        // As the first version wrote it.
+        val old = text.replace("\"musimax\":1,", "")
+        assertTrue(old != text)
+        assertEquals(0, backup.restore(old).notFound)
+    }
 }

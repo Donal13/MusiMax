@@ -10,8 +10,9 @@ import com.donnydon.musimax.audio.SoundOut
 import com.donnydon.musimax.data.Playlist
 import com.donnydon.musimax.data.library.Scanner
 import com.donnydon.musimax.files.DesktopFiles
+import com.donnydon.musimax.system.Ask
+import com.donnydon.musimax.system.FileDialogs
 import com.donnydon.musimax.system.NativeSystem
-import com.donnydon.musimax.system.WindowsNative
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,8 +38,7 @@ class DesktopPlatform(private val c: DesktopContainer, private val scope: Corout
     override val addWidget: (() -> Unit)? = null
 
     override fun addFolder() = attempt("That folder can't be read") {
-        val music = File(System.getProperty("user.home"), "Music").path
-        pick(WindowsNative.FOLDER, "Choose a folder with music", folder = music)?.let { add(it) }
+        pick(Ask.FOLDER, "Choose a folder with music", folder = NativeSystem.musicFolder().path)?.let { add(it) }
     }
 
     /** Adds a folder, or says why there is no need to. */
@@ -50,7 +50,7 @@ class DesktopPlatform(private val c: DesktopContainer, private val scope: Corout
     }
 
     override fun importPlaylist() = attempt("That file can't be read") {
-        val file = pick(WindowsNative.OPEN, "Import a playlist", types = PLAYLISTS) ?: return@attempt
+        val file = pick(Ask.OPEN, "Import a playlist", types = PLAYLISTS) ?: return@attempt
         val data = withContext(Dispatchers.IO) { c.files.read(file.path, Scanner.MAX_TEXT) } ?: error("Too large")
         val (found, all) = c.music.importM3u(file.nameWithoutExtension, data)
         model.say(if (found == 0) "None of its songs are in your library" else "Found $found of $all songs")
@@ -66,26 +66,24 @@ class DesktopPlatform(private val c: DesktopContainer, private val scope: Corout
     }
 
     override fun openBackup() = attempt("That isn't a MusiMax backup") {
-        val file = pick(WindowsNative.OPEN, "Restore a backup", types = BACKUPS) ?: return@attempt
+        val file = pick(Ask.OPEN, "Restore a backup", types = BACKUPS) ?: return@attempt
         val data = withContext(Dispatchers.IO) { c.files.read(file.path, 100_000_000) } ?: error("Too large")
         model.say(c.backup.restore(data.decodeToString()).summary)
     }
 
     private suspend fun save(title: String, name: String, types: String, text: String, done: String) {
-        val file = pick(WindowsNative.SAVE, title, name, types) ?: return
+        val file = pick(Ask.SAVE, title, name, types) ?: return
         withContext(Dispatchers.IO) { file.writeText(text) }
         model.say(done)
     }
 
     private var asking = false
 
-    private suspend fun pick(kind: Int, title: String, name: String = "", types: String = "", folder: String = ""): File? {
+    private suspend fun pick(ask: Ask, title: String, name: String = "", types: String = "", folder: String = ""): File? {
         if (asking) return null
         asking = true
         return try {
-            withContext(Dispatchers.IO) {
-                if (NativeSystem.windows) WindowsNative.nativePick(kind, window, title, name, types, folder)?.let(::File) else null
-            }
+            FileDialogs.pick(ask, window, title, name, types, folder)
         } finally {
             asking = false
         }

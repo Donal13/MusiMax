@@ -1,0 +1,17 @@
+#!/bin/sh
+# Starts MusiMax from the folder this file is in.
+here=$(dirname "$(readlink -f "$0")")
+
+# Song names can be in any language. Java opens such files only if the session's language uses UTF-8.
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+    *[Uu][Tt][Ff]*) ;;
+    *) export LC_ALL=C.UTF-8 ;;
+esac
+
+# The heap starts small and is handed back when no longer needed: Java would take far more.
+exec "$here/runtime/bin/musimax" \
+    -Xms48m -Xmx640m -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=25 \
+    --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -Dskiko.linux.autodpi=true \
+    -Dmusimax.version=@VERSION@ -Dcompose.application.resources.dir="$here/native" \
+    -Dskiko.library.path="$here/native" -Djava.library.path="$here/native" \
+    -cp "$here/lib/*" com.donnydon.musimax.MainKt "$@"

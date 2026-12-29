@@ -83,7 +83,7 @@ private fun OutputRow(desktop: Desktop, now: String) {
     val default = "Your computer's default"
     Box {
         SettingRow("Play through", if (now.isEmpty()) default else if (now in all || all.isEmpty()) now else "$now (not connected)", { open = true }) { Icon(Icons.Rounded.Speaker, null) }
-        DropdownMenu(open, { open = false }) {
+        Menu(open, { open = false }) {
             (listOf("") + all).forEach { name ->
                 DropdownMenuItem({ Text(name.ifEmpty { default }) }, { app.change { it.copy(output = name) }; open = false }, leadingIcon = { if (name == now) Icon(Icons.Rounded.Check, null) })
             }

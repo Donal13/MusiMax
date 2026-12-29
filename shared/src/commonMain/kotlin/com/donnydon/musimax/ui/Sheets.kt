@@ -36,6 +36,7 @@ fun Sheets() {
     val app = LocalApp.current
     val sheet = app.sheet ?: return
     val close = { app.sheet = null }
+    BackCloses(close)
     if (sheet is Sheet.Song && app.platform.desktop != null) return PointerMenu(close) { SongMenu(sheet.track, sheet.extra, close) }
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         when (sheet) {

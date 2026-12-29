@@ -7,15 +7,19 @@ import com.donnydon.musimax.data.db.TrackEntity
 import com.donnydon.musimax.data.library.M3u
 import com.donnydon.musimax.data.settings.AppSettings
 import com.donnydon.musimax.data.settings.Settings
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 /**
  * Playlists, favourites, play counts and settings in one file. Songs are named by fingerprint
  * and path, so it can be restored on another device, once its folders have been scanned.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 private data class BackupFile(
-    val musimax: Int = VERSION,
+    // What a backup is recognised by, so it has to be in the file although it's always the same.
+    @EncodeDefault val musimax: Int = VERSION,
     val settings: AppSettings = AppSettings(),
     val songs: List<Song> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
@@ -36,7 +40,7 @@ private data class BackupFile(
 
 data class RestoreResult(val playlists: Int, val songs: Int, val notFound: Int) {
     val summary: String
-        get() = "Restored ${if (playlists == 1) "1 playlist" else "$playlists playlists"}" + if (notFound > 0) ". Not in your library: ${if (notFound == 1) "1 song" else "$notFound songs"}" else ""
+        get() = "Restored ${when (playlists) { 0 -> "favourites and play counts"; 1 -> "1 playlist"; else -> "$playlists playlists" }}" + if (notFound > 0) ". Not in your library: ${if (notFound == 1) "1 song" else "$notFound songs"}" else ""
 }
 
 class Backup(private val db: MusicDatabase, private val settings: Settings) {
@@ -53,7 +57,8 @@ class Backup(private val db: MusicDatabase, private val settings: Settings) {
 
     /** Adds what is in the backup to what is here. Throws if the file isn't a backup. */
     suspend fun restore(text: String): RestoreResult {
-        require("\"musimax\"" in text || "\"playlists\"" in text) { "Not a MusiMax backup" }
+        // The first version left out "musimax".
+        require(listOf("musimax", "playlists", "fingerprint").any { "\"$it\"" in text }) { "Not a MusiMax backup" }
         val file = Settings.json.decodeFromString<BackupFile>(text)
         require(file.musimax <= BackupFile.VERSION) { "Made by a newer version of MusiMax" }
 

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MusiMax
+GenericName=Music Player
+Comment=Listen to the songs you own
+Exec=musimax
+Icon=musimax
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;songs;mp3;flac;audio;
+StartupWMClass=com-donnydon-musimax-MainKt
