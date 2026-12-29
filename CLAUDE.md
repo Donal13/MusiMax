@@ -16,7 +16,8 @@ Private music player for the owner's own files (Kotlin, Compose Multiplatform, F
 - `desktop/`: Windows and Linux, plain Kotlin/JVM.
   - `playback/`: `PlayQueue` (the queue, immutable), `AudioEngine` (one thread: decode, process, write), `DesktopPlayer` (what the screens hold).
   - `audio/`: `SoundOut` over miniaudio. `files/`, `system/` (media keys, file dialogs, single instance, data folder; `Linux*` is D-Bus), `ui/` (windows, shortcuts, mini player; `LinuxLook` is theme and scale).
-  - `native/`: `output.cpp` (sound card), `windows.cpp` (media panel, file dialogs, title bar), prebuilt FFmpeg. Built into `resources/<system>/`, which is checked in.
+  - `visuals/`: MilkDrop through projectM, Windows only. `Visuals` (its thread, when to go on), `Presets`; `ui/VisualsScreen`. `Desktop.visuals` is null where the files are missing.
+  - `native/`: `output.cpp` (sound card), `windows.cpp` (media panel, file dialogs, title bar), `visuals.cpp` (its own library, `musimax-visuals.dll`), prebuilt FFmpeg and projectM. Built into `resources/<system>/`, which is checked in.
   - `linux/`: launcher, `install.sh` and menu entry of the Linux package.
 
 ## Design decisions
@@ -27,6 +28,9 @@ Private music player for the owner's own files (Kotlin, Compose Multiplatform, F
 - **Volume levelling changes with the sound, not the display.** The next song is decoded before the current one ends, so `SongAwareRenderer` looks up the song of each buffer.
 - **On desktop everything goes through FFmpeg into one output stream** at the device's rate that stays open from song to song, so songs join without a gap. `marks` says which song each place in the stream belongs to; what the screens show is what is heard, not what was decoded. A changed queue takes back what was already written.
 - Each new progress position redraws the desktop window; `rememberProgress` keeps the steps as large as can go unseen.
+- **The visuals are drawn off screen, read back and shown as a picture in the Compose window**, so controls can lie on top and nothing is a second window. projectM insists on framebuffer 0, which a hidden window doesn't have: `visuals.cpp` replaces GLEW's `glBindFramebuffer`. The picture read is the one before, or every frame would wait for the graphics card. It takes 3 to 4 ms at 3440 x 1440.
+- They get their sound from `Output::peek`: what is about to be heard, before the volume. Everything OpenGL happens on the thread `Visuals`.
+- MilkDrop reads a preset's formula lines as one, projectM doesn't: `presets.py` joins names that break off at the end of a line, which saves about 60 presets.
 - In `windows.cpp` the media controls are declared by hand, as Zig has no WinRT headers. The order of virtual functions is the interface: never add one in between.
 - **Linux goes through D-Bus** (`dbus-java`): MPRIS for media keys and panels, xdg-desktop-portal for file dialogs (else Swing's) and the dark theme. Everything has to work without a bus as well.
 - **On Linux the program leaves with `_Exit`** (`NativeSystem.leave`), as an ordinary exit hung one time in four in libGLX. So whatever has to be saved is saved in `Main`'s shutdown hook, which also runs on logout. **Nothing in that hook may touch AWT**: on Windows it hangs for ever, also through default values that the serializer compares with (`WindowPlace`).
@@ -54,6 +58,7 @@ AGP 8.13.2 / Gradle 8.14 / Kotlin 2.3.21 / KSP 2.3.10 / Compose Multiplatform 1.
 - `tools/device-test.sh [Class#method ...]`: `PlaybackTest` on a connected device: every song to its end, gapless joins, exact seeking, queue, levelling, sleep timer, Android Auto. It plays what is in the debug app's library, so first add the music from `tools/test-music/make_music.py`. `SONGS=part-of-a-path` limits it to some files, for trying other formats.
 - Room is at schema version 2, exported to `shared/schemas/`. Entity changes need a version bump **and a migration** (`AutoMigration` does for a new column with a default; `MigrationTest` opens a database of version 1).
 - FFmpeg: `tools/ffmpeg/build.sh` per ABI, or `windows`/`linux` for the desktop. Keep it LGPL: never enable GPL or nonfree parts.
+- projectM: `tools/projectm/build.sh` (Zig, with the Android SDK's CMake). `tools/projectm/presets.py` packs presets and textures into `resources/windows-x64/visuals`; after an update of projectM try them all again and renew `leave-out.txt`.
 - Released installers are in `installers/`, stored with Git LFS because GitHub refuses ordinary files over 100 MB.
 - Release signing: `keystore.properties` and a `.jks`, both gitignored.
 - The headless emulator crashes on this machine; use `emulator -avd <name> -qt-hide-window -no-audio -no-snapshot-save`.

@@ -43,6 +43,8 @@ data class WindowPlace(
 
     /** With where the window is now, and [mini] if that has moved. */
     fun after(window: WindowState, mini: WindowPosition?): WindowPlace {
+        // Closed while the visuals filled the screen: it opens as it did last time.
+        if (window.placement == WindowPlacement.Fullscreen) return copy(miniX = mini?.x?.value?.toInt() ?: miniX, miniY = mini?.y?.value?.toInt() ?: miniY)
         val at = window.position
         val place = copy(miniX = mini?.x?.value?.toInt() ?: miniX, miniY = mini?.y?.value?.toInt() ?: miniY, maximized = window.placement == WindowPlacement.Maximized)
         // A maximized window says nothing about how large it was before.

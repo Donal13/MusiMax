@@ -43,6 +43,9 @@ class AudioEngine(
     @Volatile var positionMs = 0L
         private set
 
+    /** What is being heard. See [SoundOut.peek]. */
+    fun hear(samples: FloatArray, frames: Int): Int = out?.peek(samples, frames) ?: 0
+
     /** Between 0 and 1. */
     @Volatile var volume = 1f
 
@@ -64,7 +67,7 @@ class AudioEngine(
     private class Mark(val place: Long, val entry: QueueEntry, val positionMs: Long)
 
     private val commands = ConcurrentLinkedQueue<() -> Unit>()
-    private var out: SoundOut? = null
+    @Volatile private var out: SoundOut? = null
     private var playing = false
     private var closed = false
 

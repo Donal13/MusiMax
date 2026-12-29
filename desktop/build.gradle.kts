@@ -12,7 +12,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val appVersion = "1.0.1"
+val appVersion = "1.1.0"
 
 kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
@@ -104,6 +104,8 @@ tasks.test {
     System.getenv("MUSIMAX_TEST_MUSIC")?.let { environment("MUSIMAX_TEST_MUSIC", it) }
     val system = if (System.getProperty("os.name").startsWith("Windows")) "windows-x64" else "linux-x64"
     systemProperty("compose.application.resources.dir", layout.projectDirectory.dir("resources/$system").asFile.path)
+    // Or a new native library would count as tested already.
+    inputs.dir("resources/$system")
 }
 
 // ---- Linux ---------------------------------------------------------------------------------------

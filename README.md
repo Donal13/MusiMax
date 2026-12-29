@@ -16,7 +16,7 @@ For Android, Windows and Linux.
 
 ## Installing
 
-**Windows:** download [MusiMax-1.0.1.msi](installers/MusiMax-1.0.1.msi) and open it. It isn't signed, so Windows may say it protected your PC; choose *More info*, then *Run anyway*. It installs for your account only and needs no administrator.
+**Windows:** download [MusiMax-1.1.0.msi](installers/MusiMax-1.1.0.msi) and open it. It isn't signed, so Windows may say it protected your PC; choose *More info*, then *Run anyway*. It installs for your account only and needs no administrator.
 
 **Linux:** download [MusiMax-1.0.1-linux-x64.tar.gz](installers/MusiMax-1.0.1-linux-x64.tar.gz) and unpack it. Open a terminal in the unpacked folder and run `./install.sh`. MusiMax is then in your application menu. This installs it for your account only, needs no root and downloads nothing.
 - To update, do the same with the newer version.
@@ -60,6 +60,12 @@ For Android, Windows and Linux.
 - Make it tall to see the next songs, and tap one to play it
 - Takes its colours from the cover, with adjustable transparency
 
+**Visuals, on Windows**
+- MilkDrop, as Winamp had it: over 10,000 presets that move to the music, or only the 552 that came with Winamp
+- They change by themselves, every 15 seconds to 3 minutes. Go forward and back through them, or stay on one you like
+- In the window or in full screen, with the controls out of the way until you move the mouse
+- Press V, or the button next to the volume
+
 **On Windows and Linux**
 - Media keys and the system's own media panel, with the cover
 - A mini player that stays on top of other windows
@@ -77,6 +83,7 @@ For Android, Windows and Linux.
 - Copy-protected files, such as old iTunes purchases ending in `.m4p`, can't be played.
 - Android doesn't let apps use the whole Download folder. Put your music in a folder inside it, or anywhere else.
 - Made for Android 8.0 or later, and for 64-bit Windows 10 or 11.
+- The visuals need a graphics card with OpenGL 3.3, which nearly every one since 2010 has. Many of them flash.
 - On Linux it needs a 64-bit PC (x86_64) and a system from 2018 or later (glibc 2.28). It plays through PipeWire, PulseAudio or ALSA, and runs on X11 or, on Wayland, through XWayland.
 - So far it has been tested on Android 15, Windows 11 and Ubuntu 24.04.
 - The library, playlists and settings are in `%APPDATA%\MusiMax` on Windows and in `~/.local/share/musimax` on Linux. They stay there if you uninstall the program.
@@ -98,7 +105,7 @@ The Linux package can be made on Windows too. Download a JDK for Windows and the
 
 For a signed release, put a `keystore.properties` next to `settings.gradle.kts` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`, then run `./gradlew :app:assembleRelease`. Keep a copy of the key somewhere safe: without it you can't update an installed app.
 
-The FFmpeg libraries and the desktop's native library are checked in. To change or update them, use [tools/ffmpeg/build.sh](tools/ffmpeg/build.sh) and [desktop/native/build.sh](desktop/native/build.sh).
+The FFmpeg libraries, projectM and the desktop's native libraries are checked in. To change or update them, use [tools/ffmpeg/build.sh](tools/ffmpeg/build.sh), [tools/projectm/build.sh](tools/projectm/build.sh) and [desktop/native/build.sh](desktop/native/build.sh). [tools/projectm/presets.py](tools/projectm/presets.py) packs the presets.
 
 To test playback on a phone or emulator, make the test music, copy it to the device, add its folder in the test version of the app, and start the tests:
 
@@ -110,3 +117,5 @@ tools/device-test.sh
 ## Licences
 
 MusiMax includes [FFmpeg](https://ffmpeg.org) 8.1.4, used under the [LGPL 2.1 or later](app/src/main/cpp/ffmpeg/COPYING.LGPLv2.1). It is unmodified; the build script above shows exactly how it was built from the official release. The desktop version plays sound through [miniaudio](https://miniaud.io), which is in the public domain. The Linux version comes with [OpenJDK](https://openjdk.org), under the GPL 2 with the Classpath Exception; its licences are in the package, in `runtime/legal`.
+
+The visuals are drawn by [projectM](https://github.com/projectM-visualizer/projectm) 4.1.8, unmodified and under the [LGPL 2.1](desktop/resources/windows-x64/visuals/LICENCES.txt), in a library of its own. The presets come from the projectM team's collections. Their many authors shared them freely over the past 25 years, but hardly any under a stated licence.

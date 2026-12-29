@@ -95,6 +95,7 @@ private val SHORTCUTS = listOf(
     "Space" to "Play or pause", "Ctrl + → / ←" to "Next or previous song", "Shift + → / ←" to "10 seconds on or back", "Ctrl + ↑ / ↓" to "Louder or softer",
     "Ctrl + F" to "Search", "Ctrl + M" to "Mini player", "Esc" to "Back", "Ctrl + click" to "Select several songs", "Right click" to "What you can do with a song",
 )
+private val VISUAL_SHORTCUTS = listOf("V" to "Visuals", "→ / ←" to "Next or previous visual", "L" to "Stay on a visual, or go on", "F" to "Visuals in full screen")
 
 @Composable
 fun SettingsScreen(padding: PaddingValues) {
@@ -146,7 +147,7 @@ fun SettingsScreen(padding: PaddingValues) {
 
             if (app.platform.desktop != null) {
                 Section("Keyboard")
-                SHORTCUTS.forEach { (keys, what) ->
+                (if (app.platform.desktop?.visuals != null) SHORTCUTS + VISUAL_SHORTCUTS else SHORTCUTS).forEach { (keys, what) ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
                         Text(what, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                         Text(keys, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -155,7 +156,7 @@ fun SettingsScreen(padding: PaddingValues) {
             }
 
             Section("About")
-            SettingRow("MusiMax ${app.platform.version}", "No accounts, ads or tracking, and no internet access. Your music files are never changed. Includes FFmpeg, under the LGPL 2.1.")
+            SettingRow("MusiMax ${app.platform.version}", "No accounts, ads or tracking, and no internet access. Your music files are never changed. Includes FFmpeg${if (app.platform.desktop?.visuals != null) " and projectM" else ""}, under the LGPL 2.1.")
         }
     }
     removing?.let { f ->

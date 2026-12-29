@@ -133,7 +133,9 @@ fun PlayerBar(state: PlayerState, modifier: Modifier = Modifier) {
                     Row(Modifier.weight(1f), Arrangement.End, Alignment.CenterVertically) {
                         ToggleIcon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", false) { app.sheet = Sheet.Queue }
                         app.platform.desktop?.let { desktop ->
-                            Volume(Modifier.width(if (roomy) 110.dp else 72.dp))
+                            val visuals = desktop.visuals.takeIf { this@BoxWithConstraints.maxWidth >= 900.dp }
+                            Volume(Modifier.width(if (roomy && (visuals == null || this@BoxWithConstraints.maxWidth >= 1020.dp)) 110.dp else 72.dp))
+                            visuals?.let { ToggleIcon(Icons.Rounded.Animation, "Visuals", false, it) }
                             ToggleIcon(Icons.Rounded.PictureInPictureAlt, "Mini player", false, desktop::showMini)
                         }
                     }
@@ -397,6 +399,7 @@ private fun Controls(state: PlayerState, lyricsShown: Boolean, onLyrics: () -> U
         }
         val sound by app.settings.state.collectAsState()
         ToggleIcon(Icons.Rounded.Equalizer, "Equalizer", sound.sound.equalizer) { app.open(Screen.Equalizer) }
+        app.platform.desktop?.visuals?.let { ToggleIcon(Icons.Rounded.Animation, "Visuals", false, it) }
         ToggleIcon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", false) { app.sheet = Sheet.Queue }
     }
     if (app.platform.desktop != null) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) { Volume(Modifier.weight(1f).padding(end = 14.dp)) }

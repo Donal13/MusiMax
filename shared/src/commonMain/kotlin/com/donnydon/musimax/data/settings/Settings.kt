@@ -56,6 +56,12 @@ data class AppSettings(
     /** The sound device to play on, on desktop. Empty is the one the system uses. */
     val output: String = "",
 
+    /** The visuals, on Windows: how long each stays, unless it is locked; only those Winamp had; and the last one. */
+    val visualSeconds: Int = 30,
+    val visualLocked: Boolean = false,
+    val visualClassics: Boolean = false,
+    val visual: String = "",
+
     /** False until the stored settings have been read. */
     @Transient val loaded: Boolean = false,
 )

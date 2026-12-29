@@ -176,6 +176,33 @@ public:
 
     const std::vector<float> &captured() const { return captured_; }
 
+    /**
+     * What is about to be heard, before the volume, for the visuals: [frames] at about 44 or 48 kHz.
+     * Returns 0 in silence. From another thread; the worst that can happen is a few newer samples.
+     */
+    int peek(float *out, int frames) const {
+        if (!running() || stopping_.load()) return 0;
+        // The device takes its sound in pieces of some hundredths of a second, which would look jerky.
+        const int64_t since = std::clamp<int64_t>(now() - asked_.load(), 0, 40);
+        const int step = std::max(1, rate_ / 44100);
+        const uint64_t need = static_cast<uint64_t>(frames) * static_cast<uint64_t>(step);
+        const uint64_t read = read_.load(std::memory_order_acquire);
+        const uint64_t written = write_.load(std::memory_order_acquire);
+        if (written < read + need) return 0;
+        const uint64_t from = std::min(read + static_cast<uint64_t>(since * rate_ / 1000), written - need);
+        for (int i = 0; i < frames; i++) {
+            float left = 0, right = 0;
+            for (int k = 0; k < step; k++) {
+                const size_t at = static_cast<size_t>((from + static_cast<uint64_t>(i) * step + k) % capacity()) * kChannels;
+                left += ring_[at];
+                right += ring_[at + 1];
+            }
+            out[i * 2] = left / static_cast<float>(step);
+            out[i * 2 + 1] = right / static_cast<float>(step);
+        }
+        return frames;
+    }
+
 private:
     ma_context context_{};
     ma_device device_{};
@@ -354,6 +381,13 @@ JNI_FN(jlong, nativeWrite)(JNIEnv *env, jobject, jlong h, jfloatArray samples, j
     scratch.resize(static_cast<size_t>(frames) * kChannels);
     env->GetFloatArrayRegion(samples, 0, frames * kChannels, scratch.data());
     return output(h)->write(scratch.data(), frames, rate);
+}
+
+JNI_FN(jint, nativePeek)(JNIEnv *env, jobject, jlong h, jfloatArray samples, jint frames) {
+    float buffer[1024 * kChannels];
+    const int n = output(h)->peek(buffer, std::min(frames, 1024));
+    env->SetFloatArrayRegion(samples, 0, n * kChannels, buffer);
+    return n;
 }
 
 /** Everything a silent output has played. Only once it is stopped. */

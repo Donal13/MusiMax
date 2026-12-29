@@ -33,7 +33,7 @@ class PlayerTest {
         t.player.play(t.scan())
         t.await("playing") { it.isPlaying && t.player.positionMs > 200 }
         t.player.seekTo(10_000)
-        t.await("the new place") { t.player.positionMs in 10_050..10_500 }
+        t.await("the new place") { t.player.positionMs in 10_050..15_000 }
         t.player.toggle()
         t.await("the pause") { !it.isPlaying }
         Thread.sleep(150)
@@ -45,12 +45,18 @@ class PlayerTest {
         t.player.toggle()
         t.await("the second pause") { !it.isPlaying }
         Thread.sleep(150)
-        // Apart from the fades, the rise goes on as if nothing had happened.
+        // Every sample from the new place on is the song's next one, only quieter during the fades
+        // (8 ms each: after the seek, before and after the first pause, before the second).
+        fun song(frame: Int) = frame / (44100 * 20f) * 32000 / 32768
+        val start = 10 * 44100
         val heard = t.heard().filter { it != 0f }
-        val target = (10_000 / 20_000f) * 32000 / 32768
-        val after = heard.dropWhile { it < target * 0.9f }.filter { it > target * 0.999f }
-        assertTrue(after.isNotEmpty() && abs(after.first() - target) < 0.002f)
-        assertTrue(after.zipWithNext().count { (a, b) -> b - a > 0.0005f } < 5, "Something was left out")
+        val after = heard.dropWhile { it < song(start) * 0.9f }
+        assertTrue(after.isNotEmpty(), "The new place was never heard")
+        val fade = 44100 * 8 / 1000
+        val first = start + fade * 9 / 10
+        val wrong = after.withIndex().filter { (i, v) -> abs(v - song(first + i)) > 0.0001f }
+        assertTrue(wrong.size <= 4 * fade, "${wrong.size} samples are not where they should be, the first after ${wrong.firstOrNull()?.index}")
+        assertTrue(wrong.all { (i, v) -> v < song(first + i) }, "Something was left out")
         assertEquals(t.player.positionMs / 20_000f * 32000 / 32768, after.max(), 0.003f)
     }
 

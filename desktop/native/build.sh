@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the desktop's native library: FFmpeg, sound output, and on Windows the media keys.
+# Builds the desktop's native libraries: FFmpeg, sound output, and on Windows the media keys; and,
+# apart from that, the visuals, for Windows only.
 #
 #   desktop/native/build.sh [windows] [linux]
 #
@@ -22,16 +23,23 @@ build() { # <system> <compiler target> <library> <options>
   else
     printf '#define JNIEXPORT __attribute__((visibility("default")))\n#define JNIIMPORT\n#define JNICALL\ntypedef int jint;\ntypedef long jlong;\ntypedef signed char jbyte;\n'
   fi > "$JNI/$1/jni_md.h"
-  "$ZIG" c++ -target "$2" -shared -s -O2 -g0 -std=c++17 -fno-sanitize=undefined -fvisibility=hidden -ffunction-sections -fdata-sections \
-    -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
-    -isystem "$ff/include" -isystem "$JNI" -isystem "$JNI/$1" -isystem . \
+  library "$2" "$out/$3" -isystem "$ff/include" -isystem "$JNI" -isystem "$JNI/$1" -isystem . \
     ../../native/musimax.cpp output.cpp windows.cpp \
-    "$ff/lib/libavformat.a" "$ff/lib/libavcodec.a" "$ff/lib/libswresample.a" "$ff/lib/libavutil.a" \
-    -Wl,--gc-sections "${@:4}" -o "$out/$3"
+    "$ff/lib/libavformat.a" "$ff/lib/libavcodec.a" "$ff/lib/libswresample.a" "$ff/lib/libavutil.a" "${@:4}"
+  if [ "$1" = windows ]; then
+    local pm="projectm/windows"
+    library "$2" "$out/musimax-visuals.dll" -isystem "$pm/include" -isystem "$JNI" -isystem "$JNI/$1" visuals.cpp \
+      "$pm/lib/libprojectM-4.a" "$pm/lib/libprojectM_eval.a" "$pm/lib/libglew32.a" -lopengl32 -lgdi32 -luser32
+  fi
   # The linker's import library is of no use to a program that is loaded by Java.
   rm -f "$out"/*.lib "$out"/*.pdb
-  if grep -aqF "${HOME##*/}" "$out/$3"; then echo "$3 contains your user name" >&2; exit 1; fi
-  ls -l "$out/$3"
+}
+
+library() { # <compiler target> <result> <sources, libraries and options>
+  "$ZIG" c++ -target "$1" -shared -s -O2 -g0 -std=c++17 -fno-sanitize=undefined -fvisibility=hidden -ffunction-sections -fdata-sections \
+    -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers "${@:3}" -Wl,--gc-sections -o "$2"
+  if grep -aqF "${HOME##*/}" "$2"; then echo "$2 contains your user name" >&2; exit 1; fi
+  ls -l "$2"
 }
 
 [ $# -gt 0 ] || set -- windows linux

@@ -1,0 +1,16 @@
+# Presets that projectM 4.1.8 can't load. MusiMax would pass them by, but they needn't be there.
+More/Dancer/EoS_Phat_PeterP_Sentinel_Aware_6 EoS edit C.milk
+More/Dancer/EoS_Phat_PeterP_Sentinel_Aware_6 EoS edit C_b.milk
+More/Dancer/EoS_Phat_PeterP_Sentinel_Aware_6 EoS edit slice into your beautiful love.milk
+More/Fractal/Goody's Datura Bloom.milk
+More/Fractal/Hexcollie - Ultra daze.milk
+More/Fractal/more breedre presets.milk
+More/Geometric/Stahlregen - funky Blur (lotus mix) the genius in me lies right at the heart of the flacc nz+.milk
+More/Geometric/Stahlregen - funky Blur (lotus mix) the genius in me lies right at the heart of the flacc.milk
+More/Geometric/amandio c - codex 4 - cabasal dandelioness nz+wp2.milk
+More/Geometric/amandio c - codex 4 - cabasal dandelioness nz+wp3.milk
+More/Geometric/amandio c - codex 4 - plot wag nz+ necrophors gadget lard.milk
+More/Geometric/martin - beamer code 22h - lines - rhythmic and fast.milk
+More/Reaction/pheremones is spelled pheromones asshole.milk
+More/Reaction/sonar cow.milk
+More/Sparkle/LuxXx - Brain Grind i.milk

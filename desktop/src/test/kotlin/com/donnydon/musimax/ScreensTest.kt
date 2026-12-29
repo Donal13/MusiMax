@@ -3,6 +3,7 @@ package com.donnydon.musimax
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
@@ -156,10 +157,14 @@ class ScreensTest {
             t.await("shuffle") { it.shuffle }
             click(632f, 754f)
             t.await("the middle of the song") { t.player.positionMs * 2 in it.track!!.durationMs - 3_000..it.track!!.durationMs + 5_000 }
-            click(978f, 730f)
+            // There is one button more where there are visuals.
+            click(if (platform.visuals != null) 930f else 978f, 730f)
             t.await("silence") { model.settings.state.value.volume == 0f }
             click(1136f, 730f)
             assertEquals(1, small)
+            click(1088f, 730f)
+            assertEquals(platform.visuals != null, platform.visualsOpen)
+            platform.visualsOpen = false
             click(200f, 730f)
             assertTrue(model.playerOpen)
         }
@@ -231,6 +236,58 @@ class ScreensTest {
             settle(300)
             click(300f, 180f, PointerButton.Secondary)
             shot("34 song menu in recently added")
+        }
+    }
+
+    @Test
+    fun theVisuals() {
+        val open = platform.visuals ?: return
+        library()
+        t.player.play(t.c.music.library.value!!.tracks, 3)
+        t.await("playing") { it.isPlaying }
+        fun key(k: Key) = platform.visualKey(k)!!.invoke()
+        stage(1180, 780, { WindowContent(model, platform) }) {
+            shot("51 the way to the visuals")
+            ui { model.change { it.copy(visualClassics = true, visual = "Winamp/martin - disco mix 1.milk") } }
+            t.await("the setting") { model.settings.state.value.visualClassics }
+            ui { open() }
+            // Real time has to pass for them to unfold.
+            settle(8000)
+            // They stay while the mouse is on them.
+            fun toControls() { move(600f, 300f); settle(100); move(600f, 742f) }
+            toControls()
+            shot("52 visuals")
+            assertEquals("Winamp/martin - disco mix 1.milk", model.settings.state.value.visual)
+            click(1056f, 742f)
+            settle(500)
+            val second = model.settings.state.value.visual
+            assertTrue(second != "Winamp/martin - disco mix 1.milk")
+            ui { key(Key.DirectionLeft) }
+            settle(500)
+            t.await("the first again") { model.settings.state.value.visual == "Winamp/martin - disco mix 1.milk" }
+            ui { key(Key.L) }
+            t.await("the lock") { model.settings.state.value.visualLocked }
+            settle(200)
+            click(1152f, 742f)
+            shot("53 visuals menu")
+            ui { platform.back() }
+            move(600f, 300f)
+            settle(4000)
+            shot("54 visuals alone")
+            assertTrue(platform.visualsOpen)
+            ui { platform.back() }
+            settle(300)
+            assertTrue(!platform.visualsOpen && platform.visualKey(Key.L) == null)
+        }
+        stage(560, 700, { WindowContent(model, platform) }) {
+            ui { open() }
+            settle(4000)
+            move(200f, 300f)
+            settle(100)
+            move(200f, 660f)
+            shot("55 visuals narrow")
+            ui { platform.visualsOpen = false }
+            settle(100)
         }
     }
 }

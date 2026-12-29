@@ -4,7 +4,11 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
 import com.donnydon.musimax.DesktopContainer
 import com.donnydon.musimax.audio.SoundOut
 import com.donnydon.musimax.data.Playlist
@@ -13,9 +17,12 @@ import com.donnydon.musimax.files.DesktopFiles
 import com.donnydon.musimax.system.Ask
 import com.donnydon.musimax.system.FileDialogs
 import com.donnydon.musimax.system.NativeSystem
+import com.donnydon.musimax.visuals.NativeVisuals
+import com.donnydon.musimax.visuals.Visuals
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -27,6 +34,44 @@ class DesktopPlatform(private val c: DesktopContainer, private val scope: Corout
 
     override val desktop: Desktop get() = this
     override fun showMini() = onMini()
+
+    // ---- Visuals -----------------------------------------------------------------------------
+
+    var visualsOpen by mutableStateOf(false)
+    var fullScreen by mutableStateOf(false)
+    private var showing: Visuals? = null
+    var outOfSight: () -> Boolean = { false }
+    override val visuals: (() -> Unit)? = Visuals.folder?.let { { visualsOpen = true } }
+
+    fun openVisuals(choice: Visuals.Choice) = Visuals(Visuals.folder!!, c.player::hear, { c.player.state.value.isPlaying }, choice).also { showing = it }
+
+    fun visualsClosed(v: Visuals) {
+        v.close()
+        if (showing === v) showing = null
+        fullScreen = false
+        // The pictures' memory isn't Java's own, so it doesn't see how much there is to give back.
+        scope.launch(Dispatchers.Default) {
+            v.join()
+            delay(300)
+            System.gc()
+        }
+    }
+
+    fun keepScreenOn() = NativeVisuals.nativeAwake()
+
+    /** The keys that only mean something while the visuals are on. */
+    fun visualKey(key: Key): (() -> Unit)? {
+        val v = showing ?: return null
+        return when (key) {
+            Key.DirectionRight -> v::next
+            Key.DirectionLeft -> v::previous
+            Key.L -> ({ model.change { it.copy(visualLocked = !it.visualLocked) } })
+            Key.F, Key.F11 -> ({ fullScreen = !fullScreen })
+            Key.V -> ({ visualsOpen = false })
+            else -> null
+        }
+    }
+
     override suspend fun outputs(): List<String> = withContext(Dispatchers.IO) { SoundOut.devices() }
 
     /** The window that dialogs belong to. */

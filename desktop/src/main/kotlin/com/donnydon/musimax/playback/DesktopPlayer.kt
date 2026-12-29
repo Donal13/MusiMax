@@ -208,6 +208,9 @@ class DesktopPlayer(
 
     val positionMs: Long get() = engine.positionMs
 
+    /** What is being heard, for the visuals. */
+    fun hear(samples: FloatArray, frames: Int): Int = engine.hear(samples, frames)
+
     override fun positions(): Flow<Long> = flow {
         while (true) {
             emit(positionMs)

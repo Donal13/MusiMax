@@ -46,6 +46,11 @@ class SoundOut private constructor(private var handle: Long) : AutoCloseable {
     /** For tests: everything a silent output has played. */
     fun captured(): FloatArray = NativeOutput.nativeCaptured(handle)
 
+    /** For the visuals, from any thread: what is about to be heard, before the volume. Returns how many frames, 0 in silence. */
+    @Synchronized
+    fun peek(samples: FloatArray, frames: Int): Int = if (handle == 0L) 0 else NativeOutput.nativePeek(handle, samples, frames)
+
+    @Synchronized
     override fun close() {
         if (handle != 0L) NativeOutput.nativeClose(handle)
         handle = 0
@@ -81,6 +86,7 @@ internal object NativeOutput {
     external fun nativeFlush(handle: Long, fadeIn: Boolean): Long
     external fun nativeFinish(handle: Long): Long
     external fun nativeWrite(handle: Long, samples: FloatArray, frames: Int, rate: Int): Long
+    external fun nativePeek(handle: Long, samples: FloatArray, frames: Int): Int
     external fun nativeCaptured(handle: Long): FloatArray
     external fun nativeClose(handle: Long)
     external fun nativeLeave()

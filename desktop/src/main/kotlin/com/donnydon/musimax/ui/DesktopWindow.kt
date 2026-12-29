@@ -90,12 +90,14 @@ fun shortcut(e: KeyEvent, app: AppModel, platform: DesktopPlatform): Boolean {
         ctrl && e.key == Key.DirectionUp -> volume(0.05f)
         ctrl && e.key == Key.DirectionDown -> volume(-0.05f)
         e.isAltPressed && e.key == Key.DirectionLeft -> act { platform.back() }
+        plain && platform.visualKey(e.key) != null -> act(platform.visualKey(e.key)!!)
         app.typing -> false
         ctrl && e.key == Key.DirectionRight -> act { player.next() }
         ctrl && e.key == Key.DirectionLeft -> act { player.previous() }
         e.isShiftPressed && e.key == Key.DirectionRight -> seek(10_000)
         e.isShiftPressed && e.key == Key.DirectionLeft -> seek(-10_000)
         plain && e.key == Key.Spacebar -> act { player.toggle() }
+        plain && e.key == Key.V && platform.visuals != null -> act(platform.visuals)
         else -> false
     }
 }

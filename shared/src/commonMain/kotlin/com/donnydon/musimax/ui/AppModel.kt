@@ -60,6 +60,9 @@ interface Desktop {
 
     /** Swaps the window for a small one that stays on top of others. */
     fun showMini()
+
+    /** Opens the visuals. Null where there are none. */
+    val visuals: (() -> Unit)?
 }
 
 /** What the screens ask of the system they run on. */

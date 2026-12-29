@@ -21,6 +21,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import com.donnydon.musimax.system.LinuxMedia
 import com.donnydon.musimax.system.NativeSystem
@@ -32,6 +33,7 @@ import com.donnydon.musimax.ui.DesktopPlatform
 import com.donnydon.musimax.ui.LinuxLook
 import com.donnydon.musimax.ui.MiniWindow
 import com.donnydon.musimax.ui.TitleBarColors
+import com.donnydon.musimax.ui.VisualsScreen
 import com.donnydon.musimax.ui.WindowPlace
 import com.donnydon.musimax.ui.appIcon
 import com.donnydon.musimax.ui.shortcut
@@ -74,7 +76,17 @@ fun main() {
         val platform = remember { DesktopPlatform(c, scope) }
         val model = remember { AppModel(c.music, c.player, c.settings, platform, scope).also { platform.model = it } }
         var mini by remember { mutableStateOf(false) }
-        platform.onMini = { mini = true }
+        var windowed by remember { mutableStateOf(state.placement) }
+        platform.onMini = {
+            platform.visualsOpen = false
+            mini = true
+        }
+        platform.outOfSight = { state.isMinimized }
+        // Full screen is only for the visuals.
+        LaunchedEffect(platform.fullScreen) {
+            if (platform.fullScreen) windowed = state.placement
+            if (platform.fullScreen || state.placement == WindowPlacement.Fullscreen) state.placement = if (platform.fullScreen) WindowPlacement.Fullscreen else windowed
+        }
         LaunchedEffect(Unit) {
             if (!NativeSystem.windows) LinuxMedia(c.player, c.music, c.settings, c.scope, { startedAgain.trySend(Unit) }, { scope.launch { exitApplication() } }).connect()
         }
@@ -111,7 +123,12 @@ fun main() {
 
 @Composable
 fun WindowContent(model: AppModel, platform: DesktopPlatform) =
-    LinuxLook.Apply { Box(Modifier.fillMaxSize().folderDrop(platform)) { App(model) } }
+    LinuxLook.Apply {
+        Box(Modifier.fillMaxSize().folderDrop(platform)) {
+            App(model)
+            if (platform.visualsOpen) VisualsScreen(model, platform)
+        }
+    }
 
 /** Lets the mouse's back button go back. Compose only knows five buttons, and on Linux Java counts turning the wheel sideways as two. */
 private fun mouseBack(window: java.awt.Window, platform: DesktopPlatform) {
