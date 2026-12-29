@@ -46,6 +46,7 @@ AGP 8.13.2 / Gradle 8.14 / Kotlin 2.3.21 / KSP 2.3.10 / Compose Multiplatform 1.
 - `tools/device-test.sh [Class#method ...]`: `PlaybackTest` on a connected device: every song to its end, gapless joins, exact seeking, queue, levelling, sleep timer, Android Auto. It plays what is in the debug app's library, so first add the music from `tools/test-music/make_music.py`. `SONGS=part-of-a-path` limits it to some files, for trying other formats.
 - Room is at schema version 1, exported to `shared/schemas/`. Entity changes need a version bump **and a migration**.
 - FFmpeg: `tools/ffmpeg/build.sh` per ABI, or `windows`/`linux` for the desktop. Keep it LGPL: never enable GPL or nonfree parts.
+- Released installers are in `installers/`, stored with Git LFS because GitHub refuses ordinary files over 100 MB.
 - Release signing: `keystore.properties` and a `.jks`, both gitignored.
 - The headless emulator crashes on this machine; use `emulator -avd <name> -qt-hide-window -no-audio -no-snapshot-save`.
 - `uiautomator dump` returns nothing while music plays, because the progress bar never rests. Pause first.

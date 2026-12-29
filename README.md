@@ -14,6 +14,12 @@ A private music player for the songs you own. Point it at the folder with your m
 
 For Android and Windows. A Linux version is planned; it will share nearly everything with the one for Windows.
 
+## Installing
+
+**Windows:** download [MusiMax-1.0.0.msi](installers/MusiMax-1.0.0.msi) and open it. It isn't signed, so Windows may say it protected your PC; choose *More info*, then *Run anyway*. It installs for your account only and needs no administrator.
+
+**Android:** build the app yourself, as described [below](#building).
+
 ## Features
 
 **Plays almost anything**
@@ -64,7 +70,6 @@ For Android and Windows. A Linux version is planned; it will share nearly everyt
 - Copy-protected files, such as old iTunes purchases ending in `.m4p`, can't be played.
 - Android doesn't let apps use the whole Download folder. Put your music in a folder inside it, or anywhere else.
 - Made for Android 8.0 or later, and for 64-bit Windows 10 or 11. So far it has been tested on Android 15 and Windows 11.
-- The Windows installer isn't signed, so Windows may ask whether you trust it. It installs for your account only and needs no administrator.
 - On Windows, the library, playlists and settings are in `%APPDATA%\MusiMax`. They stay there if you uninstall the program.
 
 ## Building
