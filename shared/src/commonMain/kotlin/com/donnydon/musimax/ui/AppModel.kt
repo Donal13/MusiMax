@@ -1,7 +1,9 @@
 package com.donnydon.musimax.ui
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -16,6 +18,7 @@ import androidx.compose.ui.unit.IntOffset
 import com.donnydon.musimax.data.MusicRepository
 import com.donnydon.musimax.data.Playlist
 import com.donnydon.musimax.data.db.TrackEntity
+import com.donnydon.musimax.data.library.Album
 import com.donnydon.musimax.data.library.SmartList
 import com.donnydon.musimax.data.settings.AppSettings
 import com.donnydon.musimax.data.settings.Settings
@@ -43,6 +46,7 @@ sealed interface Screen {
 /** What is open on top of the screens. */
 sealed interface Sheet {
     data class Song(val track: TrackEntity, val extra: Pair<String, () -> Unit>? = null) : Sheet
+    data class OfAlbum(val album: Album) : Sheet
     data class AddToPlaylist(val trackIds: List<Long>) : Sheet
     data class Details(val track: TrackEntity) : Sheet
     data object Queue : Sheet
@@ -122,10 +126,11 @@ class AppModel(
         scope.launch { settings.update(block) }
     }
 
-    fun say(text: String) {
+    fun say(text: String, undo: (() -> Unit)? = null) {
         scope.launch {
             messages.currentSnackbarData?.dismiss()
-            messages.showSnackbar(text)
+            val answer = messages.showSnackbar(text, if (undo != null) "Undo" else null, duration = if (undo != null) SnackbarDuration.Long else SnackbarDuration.Short)
+            if (answer == SnackbarResult.ActionPerformed) undo?.invoke()
         }
     }
 
@@ -136,6 +141,13 @@ class AppModel(
     fun playNext(tracks: List<TrackEntity>) {
         player.playNext(tracks)
         say(if (tracks.size == 1) "Plays next" else "${tracks.size} songs play next")
+    }
+
+    /** They stay in the library, only not among what is new. */
+    fun removeFromNew(name: String, tracks: List<TrackEntity>) {
+        val ids = tracks.map { it.id }.filter { music.stats.value[it]?.notNew != true }
+        music.setNew(ids, false)
+        say("“$name” removed from Recently added") { music.setNew(ids, true) }
     }
 
     fun addToQueue(tracks: List<TrackEntity>) {

@@ -1,5 +1,6 @@
 package com.donnydon.musimax.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -94,6 +95,8 @@ data class StatsEntity(
     val playCount: Int = 0,
     val skipCount: Int = 0,
     val lastPlayedAt: Long = 0,
+    /** Taken off "Recently added". */
+    @ColumnInfo(defaultValue = "0") val notNew: Boolean = false,
 )
 
 @Entity(tableName = "playlists")

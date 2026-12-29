@@ -12,7 +12,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val appVersion = "1.0.0"
+val appVersion = "1.0.1"
 
 kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }

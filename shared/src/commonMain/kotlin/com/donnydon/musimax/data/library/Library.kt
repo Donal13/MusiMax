@@ -74,6 +74,11 @@ class Library(tracks: List<TrackEntity>) {
 
     fun albumOf(track: TrackEntity): Album? = albumOfTrack[track.id]
 
+    /** The newest first, without what was taken off "Recently added". */
+    fun newAlbums(stats: Map<Long, StatsEntity>): List<Album> = albums
+        .mapNotNull { a -> a.tracks.filter { stats[it.id]?.notNew != true }.maxOfOrNull { it.addedAt }?.let { a to it } }
+        .sortedByDescending { it.second }.map { it.first }
+
     fun artist(name: String): Artist? = artistByName[name.lowercase()]
 
     /** Finds what contains every word, with matches at the start of a name first. */
@@ -169,7 +174,7 @@ enum class SmartList(val title: String) {
             RECENTLY_PLAYED -> ranked(200) { it.lastPlayedAt }
             MOST_PLAYED -> ranked(200) { it.playCount.toLong() }
             NEVER_PLAYED -> library.tracks.filter { (stats[it.id]?.playCount ?: 0) == 0 }
-            RECENTLY_ADDED -> library.tracks.sortedWith(
+            RECENTLY_ADDED -> library.tracks.filter { stats[it.id]?.notNew != true }.sortedWith(
                 compareByDescending<TrackEntity> { it.addedAt }.thenBy { it.album }.thenBy { it.discNo }.thenBy { it.trackNo },
             ).take(300)
         }

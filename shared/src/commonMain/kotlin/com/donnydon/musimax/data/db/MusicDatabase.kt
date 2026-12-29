@@ -1,5 +1,6 @@
 package com.donnydon.musimax.data.db
 
+import androidx.room.AutoMigration
 import androidx.room.ConstructedBy
 import androidx.room.Database
 import androidx.room.RoomDatabase
@@ -13,7 +14,8 @@ import kotlinx.coroutines.Dispatchers
         FolderEntity::class, TrackEntity::class, StatsEntity::class,
         PlaylistEntity::class, PlaylistItemEntity::class, QueueEntity::class,
     ],
-    version = 1,
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 @ConstructedBy(MusicDatabaseConstructor::class)
 abstract class MusicDatabase : RoomDatabase() {

@@ -34,7 +34,7 @@ Private music player for the owner's own files (Kotlin, Compose Multiplatform, F
 - What lies over a screen (menu, sheet, dialog) calls `BackCloses`, or Escape and the mouse's back button would leave the screen behind it. Use `Menu` instead of `DropdownMenu`.
 - miniaudio doesn't notice when PulseAudio takes a device away: `Output::alive` does.
 - The desktop's data is in `%APPDATA%\MusiMax` or `$XDG_DATA_HOME/musimax`. **Give every test run its own** with `-Dmusimax.data=<folder>` (for the built program through `JAVA_TOOL_OPTIONS`), or it opens the owner's library.
-- Songs are matched across rescans by path, then by fingerprint, so moved files keep their stats and playlists. Songs that vanish are only marked missing. What the listener adds (favourites, counts) is in `stats`, apart from what the scan writes.
+- Songs are matched across rescans by path, then by fingerprint, so moved files keep their stats and playlists. Songs that vanish are only marked missing. What the listener adds (favourites, counts, `notNew` for what was taken off Recently added) is in `stats`, apart from what the scan writes.
 - The listener's files are never written to.
 - Settings are one JSON string (`AppSettings`); every field needs a default.
 - Since Android 15 only an app that is on screen or already playing in the foreground gets audio focus. The widget's taps and headset buttons are allowed; a test without a screen isn't.
@@ -52,7 +52,7 @@ AGP 8.13.2 / Gradle 8.14 / Kotlin 2.3.21 / KSP 2.3.10 / Compose Multiplatform 1.
 - `desktop/native/build.sh [windows] [linux]`: builds the native library for both systems on either, with Zig from pip.
 - `./gradlew :shared:desktopTest`: library, scanner (on a real in-memory database), files, sound, colours.
 - `tools/device-test.sh [Class#method ...]`: `PlaybackTest` on a connected device: every song to its end, gapless joins, exact seeking, queue, levelling, sleep timer, Android Auto. It plays what is in the debug app's library, so first add the music from `tools/test-music/make_music.py`. `SONGS=part-of-a-path` limits it to some files, for trying other formats.
-- Room is at schema version 1, exported to `shared/schemas/`. Entity changes need a version bump **and a migration**.
+- Room is at schema version 2, exported to `shared/schemas/`. Entity changes need a version bump **and a migration** (`AutoMigration` does for a new column with a default; `MigrationTest` opens a database of version 1).
 - FFmpeg: `tools/ffmpeg/build.sh` per ABI, or `windows`/`linux` for the desktop. Keep it LGPL: never enable GPL or nonfree parts.
 - Released installers are in `installers/`, stored with Git LFS because GitHub refuses ordinary files over 100 MB.
 - Release signing: `keystore.properties` and a `.jks`, both gitignored.

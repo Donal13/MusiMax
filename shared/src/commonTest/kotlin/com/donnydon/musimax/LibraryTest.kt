@@ -100,6 +100,21 @@ class LibraryTest {
     }
 
     @Test
+    fun albumsLeaveRecentlyAddedUntilTheyGetNewSongs() {
+        val old = track("a", artist = "X", album = "Old", albumArtist = "X", addedAt = 5)
+        val other = track("b", artist = "X", album = "Other", albumArtist = "X", addedAt = 4)
+        val stats = mapOf(old.id to StatsEntity(old.id, notNew = true))
+        val lib = Library(listOf(old, other))
+        assertEquals(listOf("Other"), lib.newAlbums(stats).map { it.title })
+        assertEquals(listOf(other), SmartList.RECENTLY_ADDED.tracks(lib, stats))
+        assertEquals(2, lib.albums.size)
+        val bonus = track("c", artist = "X", album = "Old", albumArtist = "X", addedAt = 9)
+        val later = Library(listOf(old, other, bonus))
+        assertEquals(listOf("Old", "Other"), later.newAlbums(stats).map { it.title })
+        assertEquals(listOf(bonus, other), SmartList.RECENTLY_ADDED.tracks(later, stats))
+    }
+
+    @Test
     fun namesFillInForMissingTags() {
         val d = MusicTags.describe("Pink Floyd/The Wall/CD2/03 - Hey You.mp3", emptyMap())
         assertEquals(listOf("Hey You", "Pink Floyd", "The Wall"), listOf(d.title, d.artist, d.album))

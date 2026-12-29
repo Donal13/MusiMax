@@ -84,8 +84,11 @@ class MusicRepository(
     }
 
     fun setFavourite(trackIds: List<Long>, on: Boolean) = scope.launch {
-        trackIds.forEach { id -> db.stats().change(id) { it.copy(favouriteAt = if (!on) 0 else if (it.favouriteAt > 0) it.favouriteAt else now()) } }
+        db.stats().change(trackIds) { it.copy(favouriteAt = if (!on) 0 else if (it.favouriteAt > 0) it.favouriteAt else now()) }
     }
+
+    /** Whether songs may show up under "Recently added". */
+    fun setNew(trackIds: List<Long>, on: Boolean) = scope.launch { db.stats().change(trackIds) { it.copy(notNew = !on) } }
 
     fun countPlay(trackId: Long) = scope.launch {
         db.stats().change(trackId) { it.copy(playCount = it.playCount + 1, lastPlayedAt = now()) }

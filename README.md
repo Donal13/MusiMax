@@ -16,9 +16,9 @@ For Android, Windows and Linux.
 
 ## Installing
 
-**Windows:** download [MusiMax-1.0.0.msi](installers/MusiMax-1.0.0.msi) and open it. It isn't signed, so Windows may say it protected your PC; choose *More info*, then *Run anyway*. It installs for your account only and needs no administrator.
+**Windows:** download [MusiMax-1.0.1.msi](installers/MusiMax-1.0.1.msi) and open it. It isn't signed, so Windows may say it protected your PC; choose *More info*, then *Run anyway*. It installs for your account only and needs no administrator.
 
-**Linux:** download [MusiMax-1.0.0-linux-x64.tar.gz](installers/MusiMax-1.0.0-linux-x64.tar.gz) and unpack it. Open a terminal in the unpacked folder and run `./install.sh`. MusiMax is then in your application menu. This installs it for your account only, needs no root and downloads nothing.
+**Linux:** download [MusiMax-1.0.1-linux-x64.tar.gz](installers/MusiMax-1.0.1-linux-x64.tar.gz) and unpack it. Open a terminal in the unpacked folder and run `./install.sh`. MusiMax is then in your application menu. This installs it for your account only, needs no root and downloads nothing.
 - To update, do the same with the newer version.
 - To remove it, run `~/.local/lib/musimax/install.sh --uninstall`.
 - To try it without installing, run `./musimax` in the unpacked folder.
@@ -48,6 +48,7 @@ For Android, Windows and Linux.
 
 **Playlists**
 - Your own, plus favourites, recently added, recently played, most played and never played
+- Take an album off Recently added once it's no longer news to you; it stays in your library
 - Import and export M3U
 
 **On Android**

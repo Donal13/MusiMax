@@ -76,6 +76,12 @@ interface StatsDao {
     suspend fun change(trackId: Long, block: (StatsEntity) -> StatsEntity) {
         upsert(listOf(block(get(trackId) ?: StatsEntity(trackId))))
     }
+
+    @Transaction
+    suspend fun change(trackIds: List<Long>, block: (StatsEntity) -> StatsEntity) {
+        val now = all().associateBy { it.trackId }
+        upsert(trackIds.map { block(now[it] ?: StatsEntity(it)) })
+    }
 }
 
 @Dao

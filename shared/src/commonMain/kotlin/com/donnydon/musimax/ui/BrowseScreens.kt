@@ -63,7 +63,7 @@ val SmartList.icon: ImageVector
 fun HomeScreen(library: Library, padding: PaddingValues) {
     val app = LocalApp.current
     val stats by app.music.stats.collectAsState()
-    val recentAlbums = remember(library) { library.albums.sortedByDescending { it.addedAt }.take(15) }
+    val recentAlbums = remember(library, stats) { library.newAlbums(stats).take(15) }
     val played = remember(library, stats) { SmartList.RECENTLY_PLAYED.tracks(library, stats) }
     val playedAlbums = remember(library, played) { played.mapNotNull(library::albumOf).distinctBy { it.key }.take(15) }
     val most = remember(library, stats) { SmartList.MOST_PLAYED.tracks(library, stats).take(6) }
@@ -145,7 +145,9 @@ private fun AlbumShelf(title: String, albums: List<Album>) {
 
 @Composable
 private fun AlbumCard(a: Album, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)) {
+    val app = LocalApp.current
+    val menu = { app.sheet = Sheet.OfAlbum(a) }
+    Column(modifier.clip(RoundedCornerShape(14.dp)).onRightClick(menu).combinedClickable(onLongClick = menu, onClick = onClick)) {
         Cover(a.cover, Modifier.fillMaxWidth().aspectRatio(1f), 14.dp, Icons.Rounded.Album)
         Text(a.title, Modifier.padding(top = 8.dp, start = 2.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(a.artist, Modifier.padding(start = 2.dp, bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -281,8 +283,8 @@ private fun Albums(library: Library, sort: AlbumSort, down: Boolean, grid: Boole
 }
 
 @Composable
-private fun Row2(title: String, subtitle: String, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}, picture: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Row2(title: String, subtitle: String, onClick: () -> Unit, onMenu: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}, picture: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().then(if (onMenu != null) Modifier.onRightClick(onMenu) else Modifier).combinedClickable(onClick = onClick, onLongClick = onMenu).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         picture()
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -295,7 +297,7 @@ private fun Row2(title: String, subtitle: String, onClick: () -> Unit, onLongCli
 @Composable
 private fun AlbumRow(a: Album) {
     val app = LocalApp.current
-    Row2(a.title, a.artist + if (a.year > 0) " · ${a.year}" else "", { app.open(Screen.Album(a.key)) }) { Cover(a.cover, Modifier.size(56.dp), icon = Icons.Rounded.Album) }
+    Row2(a.title, a.artist + if (a.year > 0) " · ${a.year}" else "", { app.open(Screen.Album(a.key)) }, { app.sheet = Sheet.OfAlbum(a) }) { Cover(a.cover, Modifier.size(56.dp), icon = Icons.Rounded.Album) }
 }
 
 @Composable
@@ -535,11 +537,17 @@ fun SmartScreen(list: SmartList, library: Library, padding: PaddingValues) {
     val app = LocalApp.current
     val stats by app.music.stats.collectAsState()
     val tracks = remember(library, stats, list) { list.tracks(library, stats) }
-    DetailBar(list.title, padding, { MoreActions(tracks) }) { inner ->
+    val removed = remember(library, stats, list) { if (list == SmartList.RECENTLY_ADDED) library.tracks.filter { stats[it.id]?.notNew == true } else emptyList() }
+    DetailBar(list.title, padding, {
+        if (tracks.isNotEmpty() || removed.isNotEmpty()) MoreActions(tracks) { close ->
+            if (removed.isNotEmpty()) DropdownMenuItem({ Text("Bring back ${Format.songs(removed.size)} you removed") }, { close(); app.music.setNew(removed.map { it.id }, true) }, leadingIcon = { Icon(Icons.Rounded.Restore, null) })
+        }
+    }) { inner ->
         if (tracks.isEmpty()) return@DetailBar Empty(
             list.icon, "Nothing here yet", when (list) {
                 SmartList.FAVOURITES -> "Tap the heart on a song you love, and it shows up here."
                 SmartList.NEVER_PLAYED -> "You have played every one of your songs."
+                SmartList.RECENTLY_ADDED -> "Music you add to your folders shows up here."
                 else -> "This list fills itself as you listen."
             },
         )

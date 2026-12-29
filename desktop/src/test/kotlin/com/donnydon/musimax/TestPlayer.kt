@@ -56,11 +56,17 @@ class TestPlayer(private val rate: Int = 44100, val folder: File = Files.createT
 
     /** Closes the app and starts it again. */
     fun restart() {
-        close()
+        stop()
         c = start()
     }
 
-    fun close() = runBlocking {
+    /** Closes the app and removes its library, or every run would leave its music in the temporary folder. */
+    fun close() {
+        stop()
+        folder.deleteRecursively()
+    }
+
+    private fun stop() = runBlocking {
         player.shutDown()
         c.db.close()
         c.scope.coroutineContext[kotlinx.coroutines.Job]!!.let { it.cancel(); it.join() }

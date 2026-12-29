@@ -27,7 +27,7 @@ private data class BackupFile(
     @Serializable
     data class Song(
         val id: Long, val path: String, val fingerprint: String,
-        val favouriteAt: Long = 0, val playCount: Int = 0, val skipCount: Int = 0, val lastPlayedAt: Long = 0,
+        val favouriteAt: Long = 0, val playCount: Int = 0, val skipCount: Int = 0, val lastPlayedAt: Long = 0, val notNew: Boolean = false,
     )
 
     @Serializable
@@ -50,7 +50,7 @@ class Backup(private val db: MusicDatabase, private val settings: Settings) {
         val used = stats.keys + lists.flatMap { it.songs }
         val songs = db.tracks().all().filter { it.id in used }.map { t ->
             val s = stats[t.id] ?: StatsEntity(t.id)
-            BackupFile.Song(t.id, t.path, t.fingerprint, s.favouriteAt, s.playCount, s.skipCount, s.lastPlayedAt)
+            BackupFile.Song(t.id, t.path, t.fingerprint, s.favouriteAt, s.playCount, s.skipCount, s.lastPlayedAt, s.notNew)
         }
         return Settings.json.encodeToString(BackupFile(settings = settings.current(), songs = songs, playlists = lists))
     }
@@ -78,7 +78,7 @@ class Backup(private val db: MusicDatabase, private val settings: Settings) {
                 // The larger of the two, so restoring twice does no harm.
                 StatsEntity(
                     id, maxOf(old.favouriteAt, s.favouriteAt), maxOf(old.playCount, s.playCount),
-                    maxOf(old.skipCount, s.skipCount), maxOf(old.lastPlayedAt, s.lastPlayedAt),
+                    maxOf(old.skipCount, s.skipCount), maxOf(old.lastPlayedAt, s.lastPlayedAt), old.notNew || s.notNew,
                 )
             }.distinctBy { it.trackId }
         )

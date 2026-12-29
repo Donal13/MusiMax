@@ -8,6 +8,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
 import com.donnydon.musimax.TestPlayer.Companion.wav
+import com.donnydon.musimax.data.library.SmartList
 import com.donnydon.musimax.data.settings.ThemeMode
 import com.donnydon.musimax.ui.App
 import com.donnydon.musimax.ui.AppModel
@@ -201,6 +202,35 @@ class ScreensTest {
             assertTrue(model.sheet == null && model.stack.size == here)
             ui { platform.back() }
             assertEquals(here - 1, model.stack.size)
+        }
+    }
+
+    @Test
+    fun anAlbumLeavesRecentlyAdded() {
+        library()
+        val lib = t.c.music.library.value!!
+        fun shelf() = lib.newAlbums(t.c.music.stats.value)
+        val first = shelf().first()
+        stage(1000, 900) {
+            settle()
+            click(180f, 420f, PointerButton.Secondary)
+            assertEquals(Sheet.OfAlbum(first), model.sheet)
+            shot("31 album menu")
+            click(300f, 804f)
+            settle(300)
+            shot("32 album removed")
+            assertTrue(first !in shelf() && shelf().size == lib.albums.size - 1, "Still there")
+            click(813f, 865f)
+            settle(300)
+            assertEquals(first, shelf().first(), "Not undone")
+            ui { model.removeFromNew(first.title, first.tracks); model.open(Screen.Smart(SmartList.RECENTLY_ADDED)) }
+            settle()
+            click(972f, 32f)
+            shot("33 bring back")
+            click(40f, 700f)
+            settle(300)
+            click(300f, 180f, PointerButton.Secondary)
+            shot("34 song menu in recently added")
         }
     }
 }

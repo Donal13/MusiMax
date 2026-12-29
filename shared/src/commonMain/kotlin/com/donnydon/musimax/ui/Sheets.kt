@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -27,7 +28,9 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.donnydon.musimax.audio.Formats
 import com.donnydon.musimax.data.db.TrackEntity
+import com.donnydon.musimax.data.library.Album
 import com.donnydon.musimax.data.library.MusicTags
+import com.donnydon.musimax.data.library.SmartList
 import com.donnydon.musimax.playback.SleepState
 
 /** Shows whichever sheet is open. */
@@ -37,10 +40,15 @@ fun Sheets() {
     val sheet = app.sheet ?: return
     val close = { app.sheet = null }
     BackCloses(close)
-    if (sheet is Sheet.Song && app.platform.desktop != null) return PointerMenu(close) { SongMenu(sheet.track, sheet.extra, close) }
+    if (app.platform.desktop != null) when (sheet) {
+        is Sheet.Song -> return PointerMenu(close) { SongMenu(sheet.track, sheet.extra, close) }
+        is Sheet.OfAlbum -> return PointerMenu(close) { AlbumMenu(sheet.album, close) }
+        else -> Unit
+    }
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         when (sheet) {
             is Sheet.Song -> SongMenu(sheet.track, sheet.extra, close)
+            is Sheet.OfAlbum -> AlbumMenu(sheet.album, close)
             is Sheet.AddToPlaylist -> AddToPlaylist(sheet.trackIds, close)
             is Sheet.Details -> Details(sheet.track)
             Sheet.Queue -> Queue(close)
@@ -62,7 +70,7 @@ private fun PointerMenu(close: () -> Unit, content: @Composable () -> Unit) {
         }
     }
     Popup(place, close, PopupProperties(focusable = true)) {
-        Surface(Modifier.padding(8.dp).width(320.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp) {
+        Surface(Modifier.padding(8.dp).width(360.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp) {
             Box(Modifier.padding(top = 8.dp)) { content() }
         }
     }
@@ -89,7 +97,41 @@ private fun SongMenu(track: TrackEntity, extra: Pair<String, () -> Unit>?, close
             if (library?.artist(name) != null) MenuRow(Icons.Rounded.Person, "Go to $name") { app.open(Screen.Artist(name)) }
         }
         if (extra != null) MenuRow(Icons.Rounded.RemoveCircleOutline, extra.first) { close(); extra.second() }
+        if (app.stack.last() == Screen.Smart(SmartList.RECENTLY_ADDED)) {
+            val album = library?.albumOf(track)
+            MenuRow(Icons.Rounded.RemoveCircleOutline, if (album != null) "Remove album from Recently added" else "Remove from Recently added") {
+                close()
+                app.removeFromNew(album?.title ?: track.title, album?.tracks ?: listOf(track))
+            }
+        }
         MenuRow(Icons.Rounded.Info, "Details") { app.sheet = Sheet.Details(track) }
+    }
+}
+
+@Composable
+private fun AlbumMenu(album: Album, close: () -> Unit) {
+    val app = LocalApp.current
+    val stats by app.music.stats.collectAsState()
+    val library by app.music.library.collectAsState()
+    // Offered only where it changes something: an album of years ago isn't on the list anyway.
+    val isNew = remember(album, library, stats) {
+        library?.let { lib -> lib.newAlbums(stats).take(15).any { it.key == album.key } || SmartList.RECENTLY_ADDED.tracks(lib, stats).any { lib.albumOf(it)?.key == album.key } } ?: false
+    }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Cover(album.cover, Modifier.size(48.dp), icon = Icons.Rounded.Album)
+            Column(Modifier.padding(horizontal = 14.dp)) {
+                Text(album.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(album.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        MenuRow(Icons.Rounded.PlayArrow, "Play") { close(); app.player.play(album.tracks) }
+        MenuRow(Icons.Rounded.SkipNext, "Play next") { close(); app.playNext(album.tracks) }
+        MenuRow(Icons.AutoMirrored.Rounded.QueueMusic, "Add to queue") { close(); app.addToQueue(album.tracks) }
+        MenuRow(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to playlist") { app.sheet = Sheet.AddToPlaylist(album.tracks.map { it.id }) }
+        if (library?.artist(album.artist) != null) MenuRow(Icons.Rounded.Person, "Go to ${album.artist}") { app.open(Screen.Artist(album.artist)) }
+        if (isNew) MenuRow(Icons.Rounded.RemoveCircleOutline, "Remove from Recently added") { close(); app.removeFromNew(album.title, album.tracks) }
     }
 }
 
