@@ -1,10 +1,12 @@
 package com.donnydon.musimax
 
 import com.donnydon.musimax.TestPlayer.Companion.wav
+import com.donnydon.musimax.data.settings.Settings
 import com.donnydon.musimax.playback.RepeatMode
 import com.donnydon.musimax.playback.SleepState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.io.File
 import kotlin.math.abs
 import kotlin.test.AfterTest
@@ -124,6 +126,26 @@ class PlayerTest {
         assertTrue(t.player.positionMs in 7_000..8_500)
         t.player.toggle()
         t.await("going on") { it.isPlaying && t.player.positionMs > 7_300 }
+    }
+
+    @Test
+    fun damagedSettingsCostNothingElse() {
+        songs(3)
+        val all = t.scan()
+        runBlocking {
+            t.c.music.toggleFavourite(all[1].id).join()
+            t.c.settings.update { it.copy(minSeconds = 5) }
+        }
+        t.player.play(all)
+        t.await("playing") { it.isPlaying }
+        // As a power cut can leave it.
+        t.restart { data -> File(data, Settings.FILE_NAME).let { it.writeBytes(ByteArray(it.length().toInt())) } }
+        t.await("the queue") { it.queue.size == 3 }
+        assertEquals(0, runBlocking { withTimeout(5_000) { t.c.settings.state.first { it.loaded } } }.minSeconds)
+        assertEquals(all.map { it.id }, t.scan().map { it.id })
+        assertTrue(runBlocking { t.c.db.stats().get(all[1].id) }!!.favouriteAt > 0)
+        t.player.toggle()
+        t.await("playing again") { it.isPlaying && t.player.positionMs > 200 }
     }
 
     @Test

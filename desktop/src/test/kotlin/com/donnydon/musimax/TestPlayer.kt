@@ -54,9 +54,10 @@ class TestPlayer(private val rate: Int = 44100, val folder: File = Files.createT
 
     val underruns get() = outputs.sumOf { it.underruns }
 
-    /** Closes the app and starts it again. */
-    fun restart() {
+    /** Closes the app and starts it again. [meanwhile] can change what is in its folder. */
+    fun restart(meanwhile: (data: File) -> Unit = {}) {
         stop()
+        meanwhile(File(folder, "data"))
         c = start()
     }
 

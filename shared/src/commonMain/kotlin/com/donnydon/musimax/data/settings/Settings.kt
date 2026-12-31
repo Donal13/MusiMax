@@ -1,8 +1,11 @@
 package com.donnydon.musimax.data.settings
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.donnydon.musimax.audio.GainMode
 import com.donnydon.musimax.audio.SoundSettings
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
+import okio.Path.Companion.toPath
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
@@ -104,5 +108,15 @@ class Settings(private val store: DataStore<Preferences>, scope: CoroutineScope)
             ignoreUnknownKeys = true
             coerceInputValues = true
         }
+
+        const val FILE_NAME = "settings.preferences_pb"
+
+        /**
+         * The settings in the file at [path]. If that is damaged, for example by a power cut, they
+         * start again with the defaults: without this the app could never be opened again.
+         */
+        fun open(path: String, scope: CoroutineScope) = Settings(
+            PreferenceDataStoreFactory.createWithPath(ReplaceFileCorruptionHandler { emptyPreferences() }, scope = scope) { path.toPath() }, scope,
+        )
     }
 }

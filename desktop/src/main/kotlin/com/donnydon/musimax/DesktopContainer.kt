@@ -1,6 +1,5 @@
 package com.donnydon.musimax
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import com.donnydon.musimax.audio.SoundOut
 import com.donnydon.musimax.audio.SoundProcessor
@@ -21,7 +20,7 @@ import java.io.File
 class DesktopContainer(data: File, openOutput: (AppSettings) -> SoundOut? = { SoundOut.open(it.output) ?: SoundOut.open()?.apply { standsIn = true } }) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val db = MusicDatabase.open(Room.databaseBuilder<MusicDatabase>(File(data, MusicDatabase.FILE_NAME).path))
-    val settings = Settings(PreferenceDataStoreFactory.create(scope = scope) { File(data, "settings.preferences_pb") }, scope)
+    val settings = Settings.open(File(data, Settings.FILE_NAME).path, scope)
     val files = DesktopFiles(data)
     val music = MusicRepository(
         db, files, Scanner(db, files, Dispatchers.IO, System::currentTimeMillis), settings, scope, Dispatchers.IO, System::currentTimeMillis,

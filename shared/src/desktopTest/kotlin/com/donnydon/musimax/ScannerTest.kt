@@ -1,6 +1,5 @@
 package com.donnydon.musimax
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import com.donnydon.musimax.audio.ProbeResult
 import com.donnydon.musimax.data.Backup
@@ -63,7 +62,7 @@ class ScannerTest {
     private val scope = CoroutineScope(Job() + Dispatchers.Default)
     private val scanner = Scanner(db, disk, Dispatchers.IO) { 5000 }
     private val store = File.createTempFile("musimax", ".preferences_pb").apply { delete(); deleteOnExit() }
-    private val settings = Settings(PreferenceDataStoreFactory.create(scope = scope) { store }, scope)
+    private val settings = Settings.open(store.path, scope)
     private val repo = MusicRepository(db, disk, scanner, settings, scope, Dispatchers.IO) { 5000 }
 
     @AfterTest

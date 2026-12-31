@@ -40,7 +40,7 @@ Private music player for the owner's own files (Kotlin, Compose Multiplatform, F
 - The desktop's data is in `%APPDATA%\MusiMax` or `$XDG_DATA_HOME/musimax`. **Give every test run its own** with `-Dmusimax.data=<folder>` (for the built program through `JAVA_TOOL_OPTIONS`), or it opens the owner's library.
 - Songs are matched across rescans by path, then by fingerprint, so moved files keep their stats and playlists. Songs that vanish are only marked missing. What the listener adds (favourites, counts, `notNew` for what was taken off Recently added) is in `stats`, apart from what the scan writes.
 - The listener's files are never written to.
-- Settings are one JSON string (`AppSettings`); every field needs a default.
+- Settings are one JSON string (`AppSettings`); every field needs a default. Open them only with `Settings.open`, which starts again with the defaults when the file is damaged; without that the app would never open again.
 - Since Android 15 only an app that is on screen or already playing in the foreground gets audio focus. The widget's taps and headset buttons are allowed; a test without a screen isn't.
 - Widget actions connect a MediaController and keep it for 3 seconds, or Android stops the service before it reaches the foreground. Taps are handled one at a time, so an action must return at once: `CommandAction` releases the controller later, in the app's scope.
 - **The widget looks like those of AudiMax and PodMax**, which the owner has above each other: the sharp cover only behind the text, and the buttons on a panel in the cover's main colour (`Colors.seed`), darkened until white is readable. One row high and four cells wide the panel is as wide as theirs (158 dp on a Pixel 9a); change the sizes in all three or in none.

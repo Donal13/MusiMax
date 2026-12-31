@@ -2,7 +2,6 @@ package com.donnydon.musimax
 
 import android.app.Application
 import android.content.res.Configuration
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.media3.common.util.UnstableApi
 import androidx.room.Room
 import com.donnydon.musimax.audio.SoundProcessor
@@ -38,9 +37,7 @@ class AppContainer(app: Application) {
     val saving = Dispatchers.IO.limitedParallelism(1)
 
     val db = MusicDatabase.open(Room.databaseBuilder<MusicDatabase>(app, app.getDatabasePath(MusicDatabase.FILE_NAME).path))
-    val settings = Settings(
-        PreferenceDataStoreFactory.create(scope = scope) { File(app.filesDir, "settings.preferences_pb") }, scope,
-    )
+    val settings = Settings.open(File(app.filesDir, Settings.FILE_NAME).path, scope)
     val files = AndroidFiles(app)
     val music = MusicRepository(
         db, files, Scanner(db, files, Dispatchers.IO, System::currentTimeMillis), settings, scope, Dispatchers.IO, System::currentTimeMillis,
