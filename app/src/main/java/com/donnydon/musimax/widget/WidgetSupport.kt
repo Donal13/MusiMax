@@ -3,12 +3,8 @@ package com.donnydon.musimax.widget
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.BitmapShader
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Shader
+import android.graphics.Color
 import android.util.LruCache
-import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.glance.GlanceId
 import androidx.glance.action.Action
@@ -52,10 +48,12 @@ object WidgetUpdater {
     }
 }
 
-/** Covers at the size the widget needs, with the colour each stands for. */
-class Art(val bitmap: Bitmap, val seed: Colors.Seed?) {
+/** Covers at the size the widget needs, with the colour each stands for and how bright it is, from 0 to 1. */
+class Art(val bitmap: Bitmap, val seed: Colors.Seed?, val brightness: Float) {
     companion object {
-        private val cache = LruCache<String, Art>(40)
+        private val cache = object : LruCache<String, Art>(CACHE_BYTES) {
+            override fun sizeOf(key: String, value: Art) = value.bitmap.allocationByteCount
+        }
 
         suspend fun load(path: String?, size: Int, round: Boolean = true): Art? {
             if (path == null) return null
@@ -73,17 +71,16 @@ class Art(val bitmap: Bitmap, val seed: Colors.Seed?) {
                 val square = Bitmap.createBitmap(full, (full.width - side) / 2, (full.height - side) / 2, side, side)
                 val small = if (side > size) square.scale(size, size) else square
                 val pixels = IntArray(48 * 48).also { full.scale(48, 48).getPixels(it, 0, 48, 0, 0, 48, 48) }
-                Art(if (round) rounded(small) else small, Colors.seed(pixels)).also { cache.put(key, it) }
+                val brightness = pixels.sumOf { Color.luminance(it).toDouble() } / pixels.size
+                Art(if (round) WidgetBackdrop.rounded(small, small.width * CORNER) else small, Colors.seed(pixels), brightness.toFloat())
+                    .also { cache.put(key, it) }
             }
         }
 
-        private fun rounded(square: Bitmap): Bitmap {
-            val side = square.width.toFloat()
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = BitmapShader(square, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
-            return createBitmap(square.width, square.width).also { Canvas(it).drawRoundRect(0f, 0f, side, side, side * CORNER, side * CORNER, paint) }
-        }
-
         private const val CORNER = 0.17f
+
+        /** Room for a few large ones and all the next songs'. */
+        private const val CACHE_BYTES = 8_000_000
     }
 }
 
@@ -99,6 +96,8 @@ class CommandAction : ActionCallback {
         val c = context.container
         if (command == WidgetCommand.FAVOURITE) {
             c.lastState().track?.let { c.music.toggleFavourite(it.id).join() }
+            // Nothing else redraws the widget for this while the player isn't running.
+            WidgetUpdater.update(context)
             return
         }
         withContext(Dispatchers.Main) {
@@ -107,11 +106,14 @@ class CommandAction : ActionCallback {
                 val p = c.player.live ?: return@withContext
                 p.restored.await()
                 run(p, c, command, parameters[PLACE] ?: 0)
-                // Stay connected until the service has moved itself to the foreground; leaving at
-                // once could let Android stop it before that.
-                delay(if (p.exo.playWhenReady) 3_000 else 300)
             } finally {
-                controller.release()
+                // Stay connected until the service has moved itself to the foreground; leaving at
+                // once could let Android stop it before that. Not here, as the next tap is only
+                // handled once this one returns.
+                c.scope.launch(Dispatchers.Main) {
+                    delay(HOLD_MS)
+                    controller.release()
+                }
             }
         }
     }
@@ -130,6 +132,7 @@ class CommandAction : ActionCallback {
     }
 
     companion object {
+        private const val HOLD_MS = 3_000L
         val COMMAND = ActionParameters.Key<String>("command")
         val PLACE = ActionParameters.Key<Int>("place")
 

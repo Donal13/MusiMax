@@ -1,6 +1,7 @@
 package com.donnydon.musimax
 
 import android.app.Application
+import android.content.res.Configuration
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.media3.common.util.UnstableApi
 import androidx.room.Room
@@ -55,10 +56,17 @@ class AppContainer(app: Application) {
         scope.launch { widgetContent().collect { WidgetUpdater.update(app) } }
     }
 
+    /**
+     * Counts the changes to Android's own settings that the widget depends on, such as the size of
+     * text and the wallpaper's colours. While Glance still holds a widget, asking for an update does
+     * nothing: it's only drawn again for what it observes.
+     */
+    val systemChanges = MutableStateFlow(0)
+
     /** Changes whenever the widget should be drawn again. */
     private fun widgetContent() = combine(playerState, music.stats, settings.state.filter { it.loaded }) { p, stats, s ->
         val favourite = p.track?.let { (stats[it.id]?.favouriteAt ?: 0) > 0 }
-        listOf(p.queue, p.index, p.isPlaying, p.shuffle, p.repeat, p.positionMs / 15_000, favourite, s.widgetOpacity, s.theme, s.wallpaperColors, s.coverColors)
+        listOf(p.queue, p.index, p.isPlaying, p.shuffle, p.repeat, p.positionMs / 15_000, favourite, s.widgetOpacity, s.wallpaperColors, s.coverColors)
     }.distinctUntilChanged()
 
     /** The player's state, or what it was last time if the player isn't running. */
@@ -86,5 +94,11 @@ class MusiMaxApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        container.systemChanges.value++
+        WidgetUpdater.update(this)
     }
 }

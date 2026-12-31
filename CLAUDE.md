@@ -11,7 +11,7 @@ Private music player for the owner's own files (Kotlin, Compose Multiplatform, F
 - `app/`: Android only.
   - `playback/`: `PlaybackService` (MediaLibraryService: notification, headset, Android Auto), `QueuePlayer` (the queue on ExoPlayer), `AndroidMusicPlayer` (the screens' hold on the service), `SoundOutput`, `MediaItems`.
   - `audio/` and `src/main/cpp/`: FFmpeg through JNI, the MP3 index, prebuilt FFmpeg static libraries per ABI.
-  - `files/`: folder access (SAF). `widget/`: the Glance widget.
+  - `files/`: folder access (SAF). `widget/`: the Glance widget. `PlayerWidgetPlan` decides what goes where at a size (`PlayerWidgetLayout`), `WidgetTones` its colours, `WidgetBackdrop` draws the background.
 - `native/musimax.cpp`: the FFmpeg bridge, shared by Android and desktop. Test both after a change.
 - `desktop/`: Windows and Linux, plain Kotlin/JVM.
   - `playback/`: `PlayQueue` (the queue, immutable), `AudioEngine` (one thread: decode, process, write), `DesktopPlayer` (what the screens hold).
@@ -42,8 +42,13 @@ Private music player for the owner's own files (Kotlin, Compose Multiplatform, F
 - The listener's files are never written to.
 - Settings are one JSON string (`AppSettings`); every field needs a default.
 - Since Android 15 only an app that is on screen or already playing in the foreground gets audio focus. The widget's taps and headset buttons are allowed; a test without a screen isn't.
-- Widget actions connect a MediaController briefly and keep it for a few seconds after starting playback, or Android stops the service before it reaches the foreground.
-- Before Android 12 a widget can't round corners, so covers are rounded in the bitmap and panels use shape drawables. Launchers' cells differ a lot in height: check a changed widget at every size, also one row high.
+- Widget actions connect a MediaController and keep it for 3 seconds, or Android stops the service before it reaches the foreground. Taps are handled one at a time, so an action must return at once: `CommandAction` releases the controller later, in the app's scope.
+- **The widget looks like those of AudiMax and PodMax**, which the owner has above each other: the sharp cover only behind the text, and the buttons on a panel in the cover's main colour (`Colors.seed`), darkened until white is readable. One row high and four cells wide the panel is as wide as theirs (158 dp on a Pixel 9a); change the sizes in all three or in none.
+- The widget's background is one picture per size. The opacity setting then applies to it evenly and never to text or buttons, and it can have round corners before Android 12. Android allows a widget's pictures one and a half screens together, for upright and sideways and with the next songs' covers, so it stays under a third of a screen.
+- The widget reads its covers before `provideContent`, or it would flash without them at every update.
+- For up to a minute after a change Glance keeps a widget's content alive, and `updateAll` then does nothing. So whatever the widget depends on must be observed inside `provideContent`; `AppContainer.systemChanges` does it for the size of text and the wallpaper's colours.
+- An icon that is white can't be made fainter by a see-through tint; give the `Image` an alpha.
+- Launchers' cells differ a lot in height: check a changed widget at every size, also one row high.
 
 ## Toolchain pins
 AGP 8.13.2 / Gradle 8.14 / Kotlin 2.3.21 / KSP 2.3.10 / Compose Multiplatform 1.11.1 / Media3 1.10.1 / Room 2.8.5 / Glance 1.2.0 / NDK 28.2.13676358. Compose Multiplatform 1.12 and newer AndroidX lines need AGP 9 and compileSdk 37, so upgrade deliberately. `IndexedMp3Extractor` and `SongAwareRenderer` rely on Media3 internals; rerun the device tests after a Media3 upgrade.
@@ -55,6 +60,7 @@ AGP 8.13.2 / Gradle 8.14 / Kotlin 2.3.21 / KSP 2.3.10 / Compose Multiplatform 1.
 - The task `usedIcons` packs only the icons that the code names (36 MB become 135 KB). It finds them in the class files, so never look up an icon by a name put together at run time.
 - `desktop/native/build.sh [windows] [linux]`: builds the native library for both systems on either, with Zig from pip.
 - `./gradlew :shared:desktopTest`: library, scanner (on a real in-memory database), files, sound, colours.
+- `./gradlew :app:testDebugUnitTest`: the widget's layout at every size and text size, and its colours.
 - `tools/device-test.sh [Class#method ...]`: `PlaybackTest` on a connected device: every song to its end, gapless joins, exact seeking, queue, levelling, sleep timer, Android Auto. It plays what is in the debug app's library, so first add the music from `tools/test-music/make_music.py`. `SONGS=part-of-a-path` limits it to some files, for trying other formats.
 - Room is at schema version 2, exported to `shared/schemas/`. Entity changes need a version bump **and a migration** (`AutoMigration` does for a new column with a default; `MigrationTest` opens a database of version 1).
 - FFmpeg: `tools/ffmpeg/build.sh` per ABI, or `windows`/`linux` for the desktop. Keep it LGPL: never enable GPL or nonfree parts.
